@@ -697,17 +697,23 @@ def get_cost_time(cost_timetamp)->str:
     return f"{hours:02d}h:{minutes:02d}m:{seconds:02.0f}s"
 
 
+def read_yaml(yaml_path):
+    with open(yaml_path, "r", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    return config
+
 def run_repeat_experiments():
     """重复实验入口：在这里设置数据集、重复范围和训练配置。"""
     print("PID:",os.getpid())
-    exp_data_root = "/data/mml/data_debugging_data/ProAFL_data"
-    dataset_names = ["visdrone"] # ["voc", "kitti", "visdrone"]
-    repeat_ids = range(10, 11)  # 重复编号 1～10
-    inject_ratio = 0.1
+    config = read_yaml("config.yaml")
+    exp_data_root = config["exp_data_dir"]
+    dataset_names = ["voc", "kitti", "visdrone"] # ["voc", "kitti", "visdrone"]
+    repeat_ids = range(1,2)  # 重复编号 1～10
+    inject_ratio = 0.15
     is_save_each_epoch = True  # True: 每轮额外保存权重；False: 只保存 last.pt 和 best.pt
-    batch_size = 64 # 128
-    workers = 8
-    gpu_id = 0
+    batch_size = 128 # 128(@114),64(@210)
+    workers = 16 # 16(@114) 8(@210)
+    gpu_id = 1
     is_batch = len(dataset_names) * len(repeat_ids) > 1
     for dataset_name in dataset_names:
         dataset_start_time = time.time()

@@ -201,36 +201,37 @@ if __name__ == "__main__":
     dataloader_workers = 8  # 4(210) # 8(114)
     gpu_id = 1
     device = torch.device(f'cuda:{gpu_id}')
-    inject_ratio = 0.1 # 0.01,0.05,0.1,0.15
     epochs = 50
     model_name = "yolov7"
-    
-    for dataset_name in ["voc"]: # ["voc","kitti","visdrone"]:
-        dataset_start_time = time.time()    
-        nc = get_nc_by_datasetname(dataset_name) # 数据集分类数
-        if dataset_name in ["visdrone","kitti"]:
-            pbox_confi_thres = 0.1 # 低于这个置信度的预测框会被丢弃。值越大保留的预测框越少。visdrone.kitti使用0.1，voc使用0.25
-            iou_thres = 0.75 # NMS(非极大抑制)的重叠门槛。同类预测框IoU超过0.65时，只保留最高的那个预测框，其他的丢弃。值越大保留的预测框越多。visdrone,kitti使用0.75，voc使用0.65
-        elif dataset_name in ["voc"]:
-            pbox_confi_thres = 0.25
-            iou_thres = 0.65
-        repeat_ids = [1] # list(range(2,11))
-        for repeat_id in repeat_ids:
-            print(f"datasetname:{dataset_name}|repeat:{repeat_id}|开始收集")
-            repeat_start_time = time.time()
-            # 基于yaml配置加载出model:Model,并放到device
-            model = Model("cfg/training/yolov7.yaml", ch=3, nc=nc, anchors=3).to(device)
-            collect_p_box_dir = os.path.join(exp_data_root,
-                                            "collection_process_info",dataset_name,model_name,
-                                            "collected_predict_boxes",f"inject_{inject_ratio}_repeat", f"repeat_{repeat_id}")
-            os.makedirs(collect_p_box_dir, exist_ok=True)
-            
-            # 收集整个训练轮次的预测框
-            collect_predicted_box(model, device, batch_size, dataloader_workers,
-                                conf_thres=pbox_confi_thres, iou_thres=iou_thres)
-            print(f"dataset:{dataset_name},repeat:{repeat_id},cost_time:{get_cost_time(time.time()-repeat_start_time)}") 
-        avg_cost_time = (time.time() - dataset_start_time)/len(repeat_ids)
-        print(f"dataset:{dataset_name},{len(repeat_ids)}次平均时间:{get_cost_time(avg_cost_time)}")
+
+    for inject_ratio in [0.01,0.05,0.15]:
+        print(f"inject ratio:{inject_ratio}")
+        for dataset_name in ["voc","kitti","visdrone"]:
+            dataset_start_time = time.time()    
+            nc = get_nc_by_datasetname(dataset_name) # 数据集分类数
+            if dataset_name in ["visdrone","kitti"]:
+                pbox_confi_thres = 0.1 # 低于这个置信度的预测框会被丢弃。值越大保留的预测框越少。visdrone.kitti使用0.1，voc使用0.25
+                iou_thres = 0.75 # NMS(非极大抑制)的重叠门槛。同类预测框IoU超过0.65时，只保留最高的那个预测框，其他的丢弃。值越大保留的预测框越多。visdrone,kitti使用0.75，voc使用0.65
+            elif dataset_name in ["voc"]:
+                pbox_confi_thres = 0.25
+                iou_thres = 0.65
+            repeat_ids = [1] # list(range(2,11))
+            for repeat_id in repeat_ids:
+                print(f"datasetname:{dataset_name}|repeat:{repeat_id}|开始收集")
+                repeat_start_time = time.time()
+                # 基于yaml配置加载出model:Model,并放到device
+                model = Model("cfg/training/yolov7.yaml", ch=3, nc=nc, anchors=3).to(device)
+                collect_p_box_dir = os.path.join(exp_data_root,
+                                                "collection_process_info",dataset_name,model_name,
+                                                "collected_predict_boxes",f"inject_{inject_ratio}_repeat", f"repeat_{repeat_id}")
+                os.makedirs(collect_p_box_dir, exist_ok=True)
+                
+                # 收集整个训练轮次的预测框
+                collect_predicted_box(model, device, batch_size, dataloader_workers,
+                                    conf_thres=pbox_confi_thres, iou_thres=iou_thres)
+                print(f"dataset:{dataset_name},repeat:{repeat_id},cost_time:{get_cost_time(time.time()-repeat_start_time)}") 
+            avg_cost_time = (time.time() - dataset_start_time)/len(repeat_ids)
+            print(f"dataset:{dataset_name},{len(repeat_ids)}次平均时间:{get_cost_time(avg_cost_time)}")
     
     '''
     不需要重新收集这个gt_box信息
