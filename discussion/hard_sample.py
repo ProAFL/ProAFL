@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import json
 from pathlib import Path
-from utils.common import read_yaml
+from utils.common import read_yaml,read_json
 
 
 def get_missfault_imgname_set(anno_json)->set[str]:
@@ -55,17 +55,76 @@ def get_rankitem():
 
 
 
-def main():
-    ranked_items = get_rankitem()
-    cut_off = 0.4
-    top_items = ranked_items[:len(ranked_items)*cut_off]
-    fault_group = group_fault(annotation_withmiss_json_path)
-    fault_set = fault_group["all_fault"]
-
-    {
+def get_fp_tp(top_items,fault_set):
+    fp_tp_data = {
         "fp":{"anno":[],"img":[]},
         "tp":{"anno":[],"img":[]}
     }
+    for item in top_items:
+        if type(item) is int:
+            if item in fault_set:
+                fp_tp_data["tp"]["anno"].append(item)
+            else:
+                fp_tp_data["fp"]["anno"].append(item)
+        elif type(item) is str:
+            if item in fault_set:
+                fp_tp_data["tp"]["img"].append(item)
+            else:
+                fp_tp_data["fp"]["img"].append(item)
+        else:
+            raise Exception("item type 异常")
+    return fp_tp_data
+
+
+def draw_box_for_anno(feature_name_list,fp_anno_feature_data,tp_anno_feature_data):
+    '''
+    请给我用plt
+    '''
+
+
+def main():
+    ranked_items = get_rankitem()
+    cut_off = 0.4
+    top_items = ranked_items[:int(len(ranked_items)*cut_off)]
+    fault_group = group_fault(annotation_withmiss_json_path)
+    fault_set = fault_group["all_fault"]
+    fp_tp_items = get_fp_tp(top_items,fault_set)
+    anno_feature_json = read_json(anno_process_features_json_path)
+    img_feature_json = read_json(img_process_features_json_path)
+    
+
+    fp_anno_feature_data = {}
+    for anno_id in fp_tp_items["fp"]["anno"]:
+        fp_anno_feature_data[anno_id] = anno_feature_json[str(anno_id)]
+
+    tp_anno_feature_data = {}
+    for anno_id in fp_tp_items["tp"]["anno"]:
+        tp_anno_feature_data[anno_id] = anno_feature_json[str(anno_id)]
+
+    fp_img_feature_data = {}
+    for imgname in fp_tp_items["fp"]["img"]:
+        fp_img_feature_data[imgname] = img_feature_json["images"][imgname]
+
+    tp_img_feature_data = {}
+    for imgname in fp_tp_items["tp"]["img"]:
+        tp_img_feature_data[imgname] = img_feature_json["images"][imgname]
+
+
+    anno_feature_name_list = ["late_conf_deficit", "all_conf_deficit", "first_conf_reach",
+    "late_iou_deficit", "all_iou_deficit", "first_iou_reach"]
+    imgf_feature_name_list = ["all_presence_rate", "late_presence_rate", "all_confidence_evidence",
+    "late_confidence_evidence", "longest_consecutive_presence_rate", "position_stability"]
+    
+
+
+
+
+
+
+
+
+    
+            
 
 
 
@@ -83,4 +142,14 @@ if __name__ == "__main__":
     repeat_id = 1
     rank_json_path = root_dir/"dual_branch"/"process_features"/dataset_name/model_name/f"{fault_ratio}_repeat"/f"repeat_{repeat_id}"/"merged_rank.json"
     annotation_withmiss_json_path = root_dir/f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
+
+    anno_process_features_json_path = (
+        root_dir / "dual_branch" / "process_features" / dataset_name / model_name
+        / f"{fault_ratio}_repeat" / f"repeat_{repeat_id}" / "process_features.json"
+    )
+
+    img_process_features_json_path = (
+        root_dir / "dual_branch" / "process_features" / dataset_name / model_name
+        / f"{fault_ratio}_repeat" / f"repeat_{repeat_id}" / "miss_process_features.json"
+    )
     main()
