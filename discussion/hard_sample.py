@@ -143,7 +143,7 @@ def draw_box_for_anno(feature_name_list,fp_anno_feature_data,tp_anno_feature_dat
 
 
 def analyze_fp_feature_effect_foranno(feature_name_list, fp_anno_feature_data,
-                              tp_anno_feature_data, all_anno_feature_data):
+                              tp_anno_feature_data, clean_anno_feature_data, all_anno_feature_data):
     """Compare top-40% FP features with TP and the full annotation population.
 
     Prints per-feature descriptive statistics and standardized mean differences.
@@ -162,52 +162,60 @@ def analyze_fp_feature_effect_foranno(feature_name_list, fp_anno_feature_data,
 
         fp = values(fp_anno_feature_data)
         tp = values(tp_anno_feature_data)
+        clean = values(clean_anno_feature_data)
         population = values(all_anno_feature_data)
         if not fp or not population:
             continue
         fp_mean = sum(fp) / len(fp)
         population_mean = sum(population) / len(population)
         tp_mean = sum(tp) / len(tp) if tp else None
+        clean_mean = sum(clean) / len(clean) if clean else None
 
         def std(data):
             mean = sum(data) / len(data)
             return math.sqrt(sum((value - mean) ** 2 for value in data) / len(data))
 
         pooled_std = std(population)
+        clean_std = std(clean)
         report.append({
             "feature": feature_name,
             "fp_count": len(fp),
             "fp_mean": fp_mean,
             "fp_median": sorted(fp)[len(fp) // 2],
+            "clean_mean":clean_mean,
             "population_count": len(population),
             "population_mean": population_mean,
             "fp_minus_population_mean": fp_mean - population_mean,
-            "standardized_difference": (
+            "fp_minus_clean_mean":fp_mean-clean_mean,
+            "standardized_difference_population": (
                 (fp_mean - population_mean) / pooled_std if pooled_std > 0 else 0.0
+            ),
+            "standardized_difference_clean": (
+                (fp_mean - clean_mean) / clean_std if clean_std > 0 else 0.0
             ),
             "tp_count": len(tp),
             "tp_mean": tp_mean,
             "fp_minus_tp_mean": fp_mean - tp_mean if tp_mean is not None else None,
         })
 
-    report.sort(key=lambda row: abs(row["standardized_difference"]), reverse=True)
+    report.sort(key=lambda row: abs(row["standardized_difference_clean"]), reverse=True)
     print("\nFP feature analysis (sorted by absolute standardized difference)")
     print(
-        f"{'Feature':<34} {'FP mean':>10} {'All mean':>10} {'TP mean':>10} "
-        f"{'FP-All':>10} {'Std diff':>10}"
+        f"{'Feature':<34} {'FP mean':>10} {'Clean mean':>10} {'TP mean':>10} "
+        f"{'FP-Clean':>10} {'Std diff clean':>10}"
     )
     for row in report:
         tp_mean = "N/A" if row["tp_mean"] is None else f"{row['tp_mean']:.4f}"
         print(
             f"{row['feature']:<34} {row['fp_mean']:>10.4f} "
-            f"{row['population_mean']:>10.4f} {tp_mean:>10} "
-            f"{row['fp_minus_population_mean']:>10.4f} "
-            f"{row['standardized_difference']:>10.4f}"
+            f"{row['clean_mean']:>10.4f} {tp_mean:>10} "
+            f"{row['fp_minus_clean_mean']:>10.4f} "
+            f"{row['standardized_difference_clean']:>10.4f}"
         )
     return report
 
 def analyze_fp_feature_effect_forimg(feature_name_list, fp_img_feature_data,
-                              tp_img_feature_data, all_img_feature_data):
+                              tp_img_feature_data, clean_img_feature_data, all_img_feature_data):
     """Compare top-40% FP image features with TP and all images.
 
     Prints per-feature mean differences and standardized differences. A
@@ -228,6 +236,7 @@ def analyze_fp_feature_effect_forimg(feature_name_list, fp_img_feature_data,
 
         fp = values(fp_img_feature_data)
         tp = values(tp_img_feature_data)
+        clean = values(clean_img_feature_data)
         population = values(all_images)
         if not fp or not population:
             continue
@@ -235,38 +244,48 @@ def analyze_fp_feature_effect_forimg(feature_name_list, fp_img_feature_data,
         fp_mean = sum(fp) / len(fp)
         population_mean = sum(population) / len(population)
         tp_mean = sum(tp) / len(tp) if tp else None
+        clean_mean = sum(clean) / len(clean) if clean else None
         population_std = math.sqrt(
             sum((value - population_mean) ** 2 for value in population) / len(population)
+        )
+        clean_std = math.sqrt(
+            sum((value - clean_mean) ** 2 for value in clean) / len(clean)
         )
         report.append({
             "feature": feature_name,
             "fp_count": len(fp),
-            "fp_mean": fp_mean,
+            "clean_mean":clean_mean,
             "population_count": len(population),
             "population_mean": population_mean,
+            "fp_mean": fp_mean,
             "fp_minus_population_mean": fp_mean - population_mean,
-            "standardized_difference": (
+            "fp_minus_clean_mean": fp_mean - clean_mean,
+            "standardized_difference_population": (
                 (fp_mean - population_mean) / population_std
                 if population_std > 0 else 0.0
+            ),
+            "standardized_difference_clean": (
+                (fp_mean - clean_mean) / clean_std
+                if clean_std > 0 else 0.0
             ),
             "tp_count": len(tp),
             "tp_mean": tp_mean,
             "fp_minus_tp_mean": fp_mean - tp_mean if tp_mean is not None else None,
         })
 
-    report.sort(key=lambda row: abs(row["standardized_difference"]), reverse=True)
+    report.sort(key=lambda row: abs(row["standardized_difference_clean"]), reverse=True)
     print("\nFP image feature analysis (sorted by absolute standardized difference)")
     print(
-        f"{'Feature':<38} {'FP mean':>10} {'All mean':>10} {'TP mean':>10} "
-        f"{'FP-All':>10} {'Std diff':>10}"
+        f"{'Feature':<38} {'FP mean':>10} {'Clean mean':>10} {'TP mean':>10} "
+        f"{'FP-Clean':>10} {'Std diff clean':>10}"
     )
     for row in report:
         tp_mean = "N/A" if row["tp_mean"] is None else f"{row['tp_mean']:.4f}"
         print(
             f"{row['feature']:<38} {row['fp_mean']:>10.4f} "
-            f"{row['population_mean']:>10.4f} {tp_mean:>10} "
-            f"{row['fp_minus_population_mean']:>10.4f} "
-            f"{row['standardized_difference']:>10.4f}"
+            f"{row['clean_mean']:>10.4f} {tp_mean:>10} "
+            f"{row['fp_minus_clean_mean']:>10.4f} "
+            f"{row['standardized_difference_clean']:>10.4f}"
         )
     return report
 
@@ -278,6 +297,7 @@ def main():
     annotation_withmiss_json = read_json(annotation_withmiss_json_path)
     fault_group = group_fault(annotation_withmiss_json)
     fault_set = fault_group["all_fault"]
+    clean_set = set(ranked_items) - fault_set # 注意clean set中的imgname指的是不含有miss fault的imgname（但是还是有可能含有其他显示fault的imgname）
     fp_tp_items = get_fp_tp(top_items,fault_set)
     anno_feature_json = read_json(anno_process_features_json_path)
     img_feature_json = read_json(img_process_features_json_path)
@@ -290,7 +310,13 @@ def main():
     tp_anno_feature_data = {}
     for anno_id in fp_tp_items["tp"]["anno"]:
         tp_anno_feature_data[anno_id] = anno_feature_json[str(anno_id)]
-
+    
+    clean_anno_feature_data = {}
+    for idd in clean_set:
+        if type(idd) is int:
+            anno_id = idd
+            clean_anno_feature_data[anno_id] = anno_feature_json[str(anno_id)]
+    
     fp_img_feature_data = {}
     for imgname in fp_tp_items["fp"]["img"]:
         fp_img_feature_data[imgname] = img_feature_json["images"][imgname]
@@ -299,19 +325,25 @@ def main():
     for imgname in fp_tp_items["tp"]["img"]:
         tp_img_feature_data[imgname] = img_feature_json["images"][imgname]
 
+    clean_img_feature_data = {} # 注意clean set中的imgname指的是不含有miss fault的imgname（但是还是有可能含有其他显示fault的imgname）
+    for idd in clean_set:
+        if type(idd) is str:
+            imgname = idd
+            clean_img_feature_data[imgname] = img_feature_json["images"][str(imgname)]
+
 
     anno_feature_name_list = ["late_conf_deficit", "all_conf_deficit", "first_conf_reach","persistent_class_margin",
     "late_iou_deficit", "all_iou_deficit", "first_iou_reach","persistent_iou_deficit"]
 
     # draw_box_for_anno(anno_feature_name_list,fp_anno_feature_data,tp_anno_feature_data)
     analyze_fp_feature_effect_foranno(
-        anno_feature_name_list, fp_anno_feature_data, tp_anno_feature_data,
+        anno_feature_name_list, fp_anno_feature_data, tp_anno_feature_data, clean_anno_feature_data,
         anno_feature_json,
     )
     img_feature_name_list = ["all_presence_rate", "late_presence_rate", "all_confidence_evidence",
     "late_confidence_evidence", "longest_consecutive_presence_rate", "position_stability"]
     
-    analyze_fp_feature_effect_forimg(img_feature_name_list, fp_img_feature_data, tp_img_feature_data,
+    analyze_fp_feature_effect_forimg(img_feature_name_list, fp_img_feature_data, tp_img_feature_data, clean_img_feature_data,
         img_feature_json)
 
 
@@ -319,7 +351,7 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])
 
-    dataset_name = "visdrone" # voc|kitti|visdrone
+    dataset_name = "voc" # voc|kitti|visdrone
     model_name = "yolov7"
     fault_ratio = 0.1
     repeat_id = 1
