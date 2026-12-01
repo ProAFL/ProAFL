@@ -49,7 +49,7 @@ class OtherBaselineTests(unittest.TestCase):
             anno_path.write_text(json.dumps(data))
             pred_path.write_text(json.dumps(predictions))
             expected = [2, 0, 1, "0.jpg", "1.jpg", "2.jpg", "3.jpg"]
-            for baseline in others.BASELINES:
+            for baseline in others.supported_baselines:
                 with self.subTest(baseline=baseline):
                     self.assertEqual(others.build_ranking(anno_path, pred_path, baseline, mix_images=False), expected)
                     mixed = others.build_ranking(anno_path, pred_path, baseline, mix_images=True)
@@ -76,18 +76,23 @@ class OtherBaselineTests(unittest.TestCase):
     def test_joblib_output_is_plain_rank(self):
         with tempfile.TemporaryDirectory() as temp:
             expected = [2, 0, "a.jpg"]
+            settings = {
+                "output_root": Path(temp), "dataset_name": "visdrone", "model_name": "frcnn",
+                "fault_ratio": 0.1, "repeat_id": 1, "baselines": others.supported_baselines,
+                "annotations_path": Path(temp) / "annos.json", "predictions_path": Path(temp) / "preds.json",
+                "image_percentile_scale": 0.5,
+            }
             for mixed in (False, True):
-                with self.subTest(mixed=mixed), patch.object(others, "OUTPUT_ROOT", Path(temp)), patch.object(
-                    others, "ENABLE_IMAGE_MIXING", mixed
+                with self.subTest(mixed=mixed), patch.multiple(
+                    others, create=True, enable_image_mixing=mixed, **settings
                 ), patch.object(others, "build_ranking", return_value=expected) as build:
                     others.main()
                     self.assertEqual(build.call_count, 4)
-                    self.assertEqual([call.args[2] for call in build.call_args_list], list(others.BASELINES))
-                    for baseline in others.BASELINES:
-                        output = Path(temp) / (
-                            f"{baseline}/{others.DATASET_NAME}/{others.MODEL_NAME}/"
-                            f"{others.FAULT_RATIO}/repeat_{others.REPEAT_ID}/rank.joblib"
-                        )
+                    self.assertEqual([call.args[2] for call in build.call_args_list], list(others.supported_baselines))
+                    for call in build.call_args_list:
+                        self.assertEqual(call.kwargs, {"mix_images": mixed, "image_percentile_scale": 0.5})
+                    for baseline in others.supported_baselines:
+                        output = Path(temp) / f"{baseline}/visdrone/frcnn/0.1/repeat_1/rank.joblib"
                         self.assertEqual(joblib.load(output), expected)
 
     def test_percentile_ties_and_empty_groups(self):
@@ -101,8 +106,8 @@ class OtherBaselineTests(unittest.TestCase):
                          ["a.jpg", "b.jpg"])
         self.assertEqual(others.merge_rankings([9], [(1, 5)], []), [9, 1])
         self.assertEqual(others.merge_rankings([], [(1, 5)], [("a.jpg", 1)]), [1, "a.jpg"])
-        with patch.object(others, "IMAGE_PERCENTILE_SCALE", 0.1):
-            self.assertEqual(others.merge_rankings([], [(1, 5)], [("a.jpg", 0.2)]), ["a.jpg", 1])
+        self.assertEqual(others.merge_rankings([], [(1, 5)], [("a.jpg", 0.2)], image_percentile_scale=0.1),
+                         ["a.jpg", 1])
 
     def test_image_scores_reuse_objectlab_dataset_minimum(self):
         from otherbaselines import objectLab

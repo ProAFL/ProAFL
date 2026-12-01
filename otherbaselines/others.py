@@ -14,24 +14,7 @@ import joblib
 from ours.dual_branch.process_metrics import choose_prediction, load_annotations
 from ours.small_utils import read_json, read_yaml
 
-DATA_ROOT = Path(read_yaml("config.yaml")["exp_data_dir"])
-DATASET_NAME = "visdrone"  # voc | kitti | visdrone
-MODEL_NAME = "frcnn"     # yolov7 | rtdetr | frcnn 
-FAULT_RATIO = 0.1
-REPEAT_ID = 1
-EPOCH = 49
-BASELINES = ("entropy", "deepgini", "margin", "loss")
-ENABLE_IMAGE_MIXING = True  # True：ObjectLab 图片分 + 百分位混排；False：图片全部置后
-IMAGE_PERCENTILE_SCALE = 1.0 # 越小，图片越靠前；1.0 表示两组直接比较百分位
 
-ANNOTATIONS_PATH = DATA_ROOT / (
-    f"fault_inject/{FAULT_RATIO}/{DATASET_NAME}/coco_format/annotations_no_miss.json"
-)
-PREDICTIONS_PATH = DATA_ROOT / (
-    f"collection_process_info/{DATASET_NAME}/{MODEL_NAME}/collected_predict_boxes/"
-    f"inject_{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}/epoch_{EPOCH}_predicted_bboxs.json"
-)
-OUTPUT_ROOT = DATA_ROOT / "rank"
 
 
 def calcu_entropy(probs):
@@ -72,11 +55,6 @@ def collect_image_scores(by_image, image_info, prediction_data):
     """直接复用 ObjectLab 的阈值、相似度和漏标分公式，包括全数据集 sim*。"""
     from otherbaselines import objectLab
 
-    if not 0 <= objectLab.LOW_CONF_THRESHOLD <= objectLab.HIGH_CONF_THRESHOLD <= 1:
-        raise ValueError("ObjectLab 阈值须满足 0 <= low <= high <= 1")
-    if (not 0 <= objectLab.SIM_ALPHA <= 1
-            or not math.isfinite(objectLab.SIM_SIGMA) or objectLab.SIM_SIGMA <= 0):
-        raise ValueError("ObjectLab 相似度参数不合法")
     predictions_by_image = {}
     min_similarity = 1.0
     for name, info in image_info.items():
@@ -88,7 +66,7 @@ def collect_image_scores(by_image, image_info, prediction_data):
             if (isinstance(conf, bool) or not isinstance(conf, (int, float))
                     or not math.isfinite(conf) or not 0 <= conf <= 1):
                 raise ValueError(f"预测置信度不合法：{name}")
-        predictions = [pred for pred in predictions if pred["conf"] > objectLab.LOW_CONF_THRESHOLD]
+        predictions = [pred for pred in predictions if pred["conf"] > objectLab.default_low_conf_threshold]
         predictions_by_image[name] = predictions
         _, similarities = objectLab.box_matrices(
             by_image.get(name, []), predictions, (info["width"], info["height"])
@@ -119,27 +97,25 @@ def within_group_percentiles(scored, descending=False):
     return result
 
 
-def merge_rankings(unmatched, anno_scores, image_scores):
+def merge_rankings(unmatched, anno_scores, image_scores, *, image_percentile_scale=1.0):
     """未匹配 anno 在前、有证据条目百分位混排、无漏标证据图片在最后。"""
-    if (isinstance(IMAGE_PERCENTILE_SCALE, bool) or not math.isfinite(IMAGE_PERCENTILE_SCALE)
-            or IMAGE_PERCENTILE_SCALE <= 0):
-        raise ValueError("IMAGE_PERCENTILE_SCALE 必须为正数")
+    if (isinstance(image_percentile_scale, bool) or not math.isfinite(image_percentile_scale)
+            or image_percentile_scale <= 0):
+        raise ValueError("image_percentile_scale 必须为正数")
     candidates = [(name, score) for name, score in image_scores if score < 1.0]
     no_candidates = sorted(name for name, score in image_scores if score == 1.0)
     annos = [(percentile, 0, anno_id) for anno_id, percentile
              in within_group_percentiles(anno_scores, descending=True)]
-    images = [(percentile * IMAGE_PERCENTILE_SCALE, 1, name) for name, percentile
+    images = [(percentile * image_percentile_scale, 1, name) for name, percentile
               in within_group_percentiles(candidates)]
     # 跨组同百分位时 anno 在前；组内同分按 ID/图片名固定顺序。
     return sorted(unmatched) + [item for _, _, item in sorted(annos + images)] + no_candidates
 
 
-def build_ranking(annotation_path, prediction_path, baseline_name, mix_images=None):
+def build_ranking(annotation_path, prediction_path, baseline_name, mix_images=None, *, image_percentile_scale=1.0):
     """开关关闭时沿用原排名；开启时嫁接图片漏标分数和组内百分位。"""
     if mix_images is None:
-        mix_images = ENABLE_IMAGE_MIXING
-    if baseline_name not in BASELINES:
-        raise ValueError(f"不支持的 baseline：{baseline_name}")
+        mix_images = True
     data = read_json(annotation_path)
     by_image, _ = load_annotations(annotation_path)
     original_ids = {str(anno["id"]): anno["id"] for anno in data["annotations"]}
@@ -178,23 +154,49 @@ def build_ranking(annotation_path, prediction_path, baseline_name, mix_images=No
     scored.sort(key=lambda row: (-row[1], row[0]))
     if mix_images:
         image_scores = collect_image_scores(by_image, image_info, prediction_data)
-        return merge_rankings(unmatched, scored, image_scores)
+        return merge_rankings(unmatched, scored, image_scores, image_percentile_scale=image_percentile_scale)
     # 使用 COCO images 覆盖零标注图片，无需扫描训练图片目录。
     return sorted(unmatched) + [anno_id for anno_id, _ in scored] + sorted(image_info)
 
 
 def main():
-    print(f"图片混排：{ENABLE_IMAGE_MIXING}，预测文件：{PREDICTIONS_PATH}")
-    for baseline_name in BASELINES:
-        rank = build_ranking(ANNOTATIONS_PATH, PREDICTIONS_PATH, baseline_name)
-        output_path = OUTPUT_ROOT / (
-            f"{baseline_name}/{DATASET_NAME}/{MODEL_NAME}/"
-            f"{FAULT_RATIO}/repeat_{REPEAT_ID}/rank.joblib"
-        )
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(rank, output_path)
-        print(f"{baseline_name}：已保存 {len(rank)} 个排名条目：{output_path}")
+    print(f"图片混排：{enable_image_mixing}，预测文件：{predictions_path}")
+    
+    rank = build_ranking(
+        annotations_path, predictions_path, baseline_name, mix_images=enable_image_mixing,
+        image_percentile_scale=image_percentile_scale,
+    )
+    output_path = output_root / (
+        f"{baseline_name}/{dataset_name}/{model_name}/"
+        f"{fault_ratio}/repeat_{repeat_id}/rank.joblib"
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(rank, output_path)
+    print(f"{baseline_name}：已保存 {len(rank)} 个排名条目：{output_path}")
 
 
 if __name__ == "__main__":
-    main()
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    fault_ratio = 0.1
+    epoch = 49
+    enable_image_mixing = True  # True：ObjectLab 图片分 + 百分位混排；False：图片全部置后
+    image_percentile_scale = 1.0  # 越小，图片越靠前；1.0 表示两组直接比较百分位
+    baselines = ("entropy", "deepgini", "margin", "loss")
+    dataset_name_list = ["voc","kitti","visdrone"]
+    model_name_list = ["yolov7","rtdetr", "frcnn"]
+    repeat_ids = list(range(2,11))
+    for baseline_name in baselines:
+        for dataset_name in dataset_name_list:
+            annotations_path = data_root / (
+                f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+            )
+            for model_name in model_name_list:
+                for repeat_id in repeat_ids:
+                    predictions_path = data_root / (
+                        f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
+                        f"inject_{fault_ratio}_repeat/repeat_{repeat_id}/epoch_{epoch}_predicted_bboxs.json"
+                    )
+                    output_root = data_root / "rank"
+                    print(f"{baseline_name}|{dataset_name}|{model_name}|{repeat_id}|开始")
+                    main()
+                    print(f"{baseline_name}|{dataset_name}|{model_name}|{repeat_id}|结束")

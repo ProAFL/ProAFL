@@ -17,32 +17,9 @@ from ours.dual_branch.process_metrics import load_annotations
 from ours.small_utils import read_yaml
 
 
-# 切换实验时修改这里；路径随这些配置自动生成，也可以直接修改下方路径。
-DATA_ROOT = Path(read_yaml("config.yaml")["exp_data_dir"])
-DATASET_NAME = "visdrone"  # voc | kitti | visdrone
-MODEL_NAME = "frcnn"      # yolov7 | rtdetr | frcnn 
-FAULT_RATIO = 0.1
-REPEAT_ID = 1
-EPOCH = 49
-LOW_CONF_THRESHOLD = 0.25    # 有效预测须 conf > 0.25
-HIGH_CONF_THRESHOLD = 0.5  # 类别、漏标证据须 conf > 0.5
-SIM_ALPHA = 0.1            # sim = alpha * kernel + (1-alpha) * IoU
-SIM_SIGMA = 0.1            # kernel = exp(-归一化 xyxy 欧氏距离 / sigma)
+default_low_conf_threshold = 0.25
 
-ANNOTATIONS_PATH = DATA_ROOT / (
-    f"fault_inject/{FAULT_RATIO}/{DATASET_NAME}/coco_format/annotations_no_miss.json"
-)
-PREDICTIONS_DIR = DATA_ROOT / (
-    f"collection_process_info/{DATASET_NAME}/{MODEL_NAME}/collected_predict_boxes/"
-    f"inject_{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}"
-)
-PREDICTIONS_PATH = PREDICTIONS_DIR / f"epoch_{EPOCH}_predicted_bboxs.json"
-OUTPUT_PATH = DATA_ROOT / (
-    f"rank/objectlab/{DATASET_NAME}/{MODEL_NAME}/"
-    f"{FAULT_RATIO}/repeat_{REPEAT_ID}/rank.joblib"
-)
-
-def box_matrices(annos, predictions, image_size):
+def box_matrices(annos, predictions, image_size, *, sim_alpha=0.1, sim_sigma=0.1):
     """返回 anno × prediction 的 IoU 和论文相似度矩阵；输入为像素 xyxy。"""
     width, height = image_size
     if not all(math.isfinite(value) and value > 0 for value in image_size):
@@ -62,14 +39,14 @@ def box_matrices(annos, predictions, image_size):
     ious = np.divide(intersection, union, out=np.zeros_like(intersection), where=union > 0)
     scale = np.asarray([width, height, width, height], dtype=float)
     distance = np.linalg.norm((labels[:, None, :] - boxes[None, :, :]) / scale, axis=2)
-    similarities = SIM_ALPHA * np.exp(-distance / SIM_SIGMA) + (1.0 - SIM_ALPHA) * ious
+    similarities = sim_alpha * np.exp(-distance / sim_sigma) + (1.0 - sim_alpha) * ious
     return ious, np.clip(similarities, 0.0, 1.0)
 
 
-def objectlab_score(category, predictions, ious, similarities):
+def objectlab_score(category, predictions, ious, similarities, *, high_conf_threshold=0.5):
     """论文算法 2、3；anno 几何平均是本任务适配，越小越可疑。"""
     same_class = np.asarray([pred["predicted_cls"] == category for pred in predictions], dtype=bool)
-    high_conf = np.asarray([pred["conf"] > HIGH_CONF_THRESHOLD for pred in predictions], dtype=bool)
+    high_conf = np.asarray([pred["conf"] > high_conf_threshold for pred in predictions], dtype=bool)
     location_candidates = similarities[same_class & (ious > 0)]
     swap_candidates = similarities[~same_class & high_conf]
     badloc_score = float(location_candidates.max()) if location_candidates.size else 1.0
@@ -89,7 +66,7 @@ def softmin(scores):
     return float(np.sum(weights * scores))
 
 
-def image_miss_score(annos, predictions, ious, similarities, min_similarity):
+def image_miss_score(annos, predictions, ious, similarities, min_similarity, *, high_conf_threshold=0.5):
     """算法 4 加作者实现的重叠保护：仅检查与任意标注均不重叠的预测。
 
     有同类标注时取最大同类 sim；否则取 sim* * (1-conf)。
@@ -98,7 +75,7 @@ def image_miss_score(annos, predictions, ious, similarities, min_similarity):
     categories = np.asarray([category for _, category, _ in annos])
     scores = []
     for index, prediction in enumerate(predictions):
-        if prediction["conf"] <= HIGH_CONF_THRESHOLD or np.any(ious[:, index] > 0):
+        if prediction["conf"] <= high_conf_threshold or np.any(ious[:, index] > 0):
             continue
         same_class = similarities[categories == prediction["predicted_cls"], index]
         quality = (float(same_class.max()) if same_class.size
@@ -107,11 +84,12 @@ def image_miss_score(annos, predictions, ious, similarities, min_similarity):
     return softmin(scores)
 
 
-def build_ranking(annotation_path, prediction_path):
+def build_ranking(annotation_path, prediction_path, *, low_conf_threshold=default_low_conf_threshold, high_conf_threshold=0.5,
+                  sim_alpha=0.1, sim_sigma=0.1):
     """按质量分混合升序排序，直接返回 anno ID 和图片名列表。"""
-    if not 0 <= LOW_CONF_THRESHOLD <= HIGH_CONF_THRESHOLD <= 1:
+    if not 0 <= low_conf_threshold <= high_conf_threshold <= 1:
         raise ValueError("阈值须满足 0 <= low <= high <= 1")
-    if not 0 <= SIM_ALPHA <= 1 or not math.isfinite(SIM_SIGMA) or SIM_SIGMA <= 0:
+    if not 0 <= sim_alpha <= 1 or not math.isfinite(sim_sigma) or sim_sigma <= 0:
         raise ValueError("相似度参数须满足 0 <= alpha <= 1、sigma > 0")
     annotations = read_json(annotation_path)
     by_image, _ = load_annotations(annotation_path)
@@ -135,7 +113,7 @@ def build_ranking(annotation_path, prediction_path):
             if (isinstance(conf, bool) or not isinstance(conf, (int, float))
                     or not math.isfinite(conf) or not 0 <= conf <= 1):
                 raise ValueError(f"预测置信度不合法：{name}")
-        predictions_by_image[name] = [pred for pred in predictions if pred["conf"] > LOW_CONF_THRESHOLD]
+        predictions_by_image[name] = [pred for pred in predictions if pred["conf"] > low_conf_threshold]
 
     # 论文 sim*：整个数据集中同图 anno/prediction 配对的最小相似度。
     # 两遍计算，避免在内存中保留全部配对矩阵。
@@ -143,7 +121,7 @@ def build_ranking(annotation_path, prediction_path):
     for name in image_names:
         info = image_info[name]
         _, similarities = box_matrices(by_image.get(name, []), predictions_by_image[name],
-                                       (info["width"], info["height"]))
+                                       (info["width"], info["height"]), sim_alpha=sim_alpha, sim_sigma=sim_sigma)
         if similarities.size:
             min_similarity = min(min_similarity, float(similarities.min()))
     min_similarity = max(min_similarity, np.finfo(float).tiny)
@@ -153,11 +131,17 @@ def build_ranking(annotation_path, prediction_path):
         annos = by_image.get(name, [])
         predictions = predictions_by_image[name]
         info = image_info[name]
-        ious, similarities = box_matrices(annos, predictions, (info["width"], info["height"]))
+        ious, similarities = box_matrices(
+            annos, predictions, (info["width"], info["height"]), sim_alpha=sim_alpha, sim_sigma=sim_sigma,
+        )
         for index, (annotation_id, category, _) in enumerate(annos):
-            score = objectlab_score(category, predictions, ious[index], similarities[index])
+            score = objectlab_score(
+                category, predictions, ious[index], similarities[index], high_conf_threshold=high_conf_threshold,
+            )
             rows.append((original_ids[annotation_id], score))
-        score = image_miss_score(annos, predictions, ious, similarities, min_similarity)
+        score = image_miss_score(
+            annos, predictions, ious, similarities, min_similarity, high_conf_threshold=high_conf_threshold,
+        )
         rows.append((name, score))
 
     # 仅按分数排序，同分保持原插入顺序。
@@ -165,11 +149,42 @@ def build_ranking(annotation_path, prediction_path):
 
 
 def main():
-    rank = build_ranking(ANNOTATIONS_PATH, PREDICTIONS_PATH)
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(rank, OUTPUT_PATH)
-    print(f"预测文件：{PREDICTIONS_PATH}")
-    print(f"已保存 {len(rank)} 个排名条目：{OUTPUT_PATH}")
+    rank = build_ranking(
+        annotations_path, predictions_path, low_conf_threshold=low_conf_threshold,
+        high_conf_threshold=high_conf_threshold, sim_alpha=sim_alpha, sim_sigma=sim_sigma,
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(rank, output_path)
+    print(f"预测文件：{predictions_path}")
+    print(f"已保存 {len(rank)} 个排名条目：{output_path}")
 
 if __name__ == "__main__":
-    main()
+    # 切换实验时修改这里；路径随这些配置自动生成，也可以直接修改下方路径。
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    fault_ratio = 0.1
+    epoch = 49
+    low_conf_threshold = default_low_conf_threshold  # 有效预测须 conf > 0.25
+    high_conf_threshold = 0.5  # 类别、漏标证据须 conf > 0.5
+    sim_alpha = 0.1  # sim = alpha * kernel + (1-alpha) * IoU
+    sim_sigma = 0.1  # kernel = exp(-归一化 xyxy 欧氏距离 / sigma)
+    dataset_name_list = ["voc","kitti", "visdrone"]
+    model_name_list = ["yolov7","rtdetr","frcnn"]
+    repeat_ids = list(range(2,11))
+    for dataset_name in dataset_name_list:
+        annotations_path = data_root / (
+                    f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+                )
+        for model_name in model_name_list:
+            for repeat_id in repeat_ids:
+                predictions_dir = data_root / (
+                    f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
+                    f"inject_{fault_ratio}_repeat/repeat_{repeat_id}"
+                )
+                predictions_path = predictions_dir / f"epoch_{epoch}_predicted_bboxs.json"
+                output_path = data_root / (
+                    f"rank/objectlab/{dataset_name}/{model_name}/"
+                    f"{fault_ratio}/repeat_{repeat_id}/rank.joblib"
+                )
+                print(f"{dataset_name}|{model_name}|{repeat_id}|开始")
+                main()
+                print(f"{dataset_name}|{model_name}|{repeat_id}|结束")
