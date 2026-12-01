@@ -4,7 +4,6 @@ import os
 import time
 import pprint
 import json
-import gzip
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
@@ -69,19 +68,31 @@ def get_transform():
 
 def build_frcnn_model(num_classes):
     # Every epoch loads a complete checkpoint, so pretrained downloads are unnecessary.
-    model = torchvision.models.detection.fasterrcnn_resnet50_fpn(
-        weights=None, weights_backbone=None,
-        # 让更多位置候选进入分类和框回归阶段。
-        rpn_pre_nms_top_n_test=2000,
-        rpn_post_nms_top_n_test=2000,
-        # VisDrone目标密集，提高阈值可减少相邻同类框被抑制。
-        box_nms_thresh=0.65,
-        # 保留低分候选，减少因 0.05 阈值造成的零重叠。
-        box_score_thresh=0.05,
-        # 显式设置，避免退回默认100；先控制在1000而非无限增加。
-        box_detections_per_img=500
-    )
-                                                      
+    if dataset_name in ["voc","kitti"]:
+        model = torchvision.models.detection.fasterrcnn_resnet50_fpn(
+            weights=None, weights_backbone=None
+        )
+    elif dataset_name == "visdrone":
+        model = torchvision.models.detection.fasterrcnn_resnet50_fpn(
+            weights=None, weights_backbone=None,
+            box_nms_thresh=0.5,
+            box_score_thresh=0.05,
+            box_detections_per_img=500
+        )
+        '''
+        model = torchvision.models.detection.fasterrcnn_resnet50_fpn(
+            weights=None, weights_backbone=None,
+            # 让更多位置候选进入分类和框回归阶段。
+            # rpn_pre_nms_top_n_test=2000,
+            # rpn_post_nms_top_n_test=2000,
+            # VisDrone目标密集，提高阈值可减少相邻同类框被抑制。
+            box_nms_thresh=0.5,
+            # 保留低分候选，减少因 0.05 阈值造成的零重叠。
+            box_score_thresh=0.05,
+            # 显式设置，避免退回默认100；先控制在1000而非无限增加。
+            box_detections_per_img=500
+        )
+        '''                                           
     in_features = model.roi_heads.box_predictor.cls_score.in_features
     """  
     Number of classes must be equal to your label number
@@ -176,13 +187,8 @@ def collect_one_epoch(model,dataset_loader,device):
 
 def save_one_epoch(collect_dict,epoch):
     save_file_name = f"epoch_{epoch}_predicted_bboxs.json"
-    if COMPRESS_OUTPUT:
-        save_file_name += ".gz"
     save_path = os.path.join(collect_save_dir,save_file_name)
-    if COMPRESS_OUTPUT:
-        file = gzip.open(save_path, "wt", encoding="utf-8", compresslevel=GZIP_LEVEL)
-    else:
-        file = open(save_path, "w", encoding="utf-8", buffering=1024 * 1024)
+    file = open(save_path, "w", encoding="utf-8", buffering=1024 * 1024)
     with file as f:
         json.dump(collect_dict, f, separators=(",", ":"), allow_nan=False)
     return save_path
@@ -231,6 +237,7 @@ def get_cost_format_time(elapsed_time):
     minutes = int((elapsed_time % 3600) // 60)                     
     seconds = elapsed_time % 60                               
     return (f"{hours:02d}:{minutes:02d}:{seconds:02.0f}")
+
 if __name__ == "__main__":
     print("PID:",os.getpid())
     config = read_yaml("config.yaml")
@@ -247,7 +254,8 @@ if __name__ == "__main__":
     # ts = int(time.time())
     for dataset_name in ["voc","kitti","visdrone"]:
         dataset_start_time = time.time()
-        for repeat_id in range(1,11):
+        repeat_ids = list(range(2,11))
+        for repeat_id in repeat_ids:
             error_model_pth_dir = f"{exp_data_root_dir}/models/{dataset_name}/frcnn/fault_train/{fault_ratio}/repeat_{repeat_id}"
             collect_save_dir = f"{exp_data_root_dir}/collection_process_info/{dataset_name}/frcnn/collected_predict_boxes/inject_{fault_ratio}_repeat/repeat_{repeat_id}"
             os.makedirs(collect_save_dir,exist_ok=True)
@@ -255,4 +263,4 @@ if __name__ == "__main__":
             collect_predicted_boxes()
             cost_time = get_cost_format_time(time.time()-repeat_start_time)
             print(f"dataset_name:{dataset_name}|repeat:{repeat_id}|cost_time:{cost_time}")
-        print(f"dataset_name:{dataset_name}|Avg cost time:{get_cost_format_time((time.time()-dataset_start_time)/10)}")
+        print(f"dataset_name:{dataset_name}|重复{len(repeat_ids)}次平均耗时:{get_cost_format_time((time.time()-dataset_start_time)/len(repeat_ids))}")
