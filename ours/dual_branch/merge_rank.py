@@ -1,15 +1,11 @@
 """按组内百分位合并标注与图片，保持原 merged_rank.json 的结构和字段。"""
 
 import math
+from pathlib import Path
 
 from ours.dual_branch.common import read_json, save_json
-from ours.dual_branch.config import FEATURES_DIR, IMAGE_PERCENTILE_SCALE
+from ours.small_utils import read_yaml
 
-
-RANK_DIR = FEATURES_DIR
-ANNO_RANK_PATH = RANK_DIR / "topsis_ranking.json"
-IMAGE_RANK_PATH = RANK_DIR / "miss_image_ranking.json"
-OUTPUT_PATH = RANK_DIR / "merged_rank.json"
 
 def split_ranking(source, item_type, id_key, no_evidence_key):
     """将有证据和无证据条目分开，输出字段沿用原 merge_rank。"""
@@ -55,16 +51,16 @@ def add_within_group_percentiles(evidence):
         start = end
 
 
-def merge_evidence(annos, images):
-    if (isinstance(IMAGE_PERCENTILE_SCALE, bool)
-            or not math.isfinite(IMAGE_PERCENTILE_SCALE) or IMAGE_PERCENTILE_SCALE <= 0):
+def merge_evidence(annos, images, *, image_percentile_scale):
+    if (isinstance(image_percentile_scale, bool)
+            or not math.isfinite(image_percentile_scale) or image_percentile_scale <= 0):
         raise ValueError("图片百分位缩放系数必须为正数")
     add_within_group_percentiles(annos)
     add_within_group_percentiles(images)
     for entry in annos:
         entry["merge_percentile"] = entry["group_percentile"]
     for entry in images:
-        entry["merge_percentile"] = entry["group_percentile"] * IMAGE_PERCENTILE_SCALE
+        entry["merge_percentile"] = entry["group_percentile"] * image_percentile_scale
     merged = sorted(annos + images, key=lambda entry: (
         entry["merge_percentile"], 0 if entry["item_type"] == "anno" else 1,
         entry["anno_id"] if entry["item_type"] == "anno" else entry["image_name"],
@@ -78,7 +74,7 @@ def merge_evidence(annos, images):
     return merged
 
 
-def build_merged_rank(anno_source, image_source):
+def build_merged_rank(anno_source, image_source, *, image_percentile_scale):
     annos, no_overlap_annos = split_ranking(anno_source, "anno", "anno_id", "never_overlapped")
     images, no_candidate_images = split_ranking(image_source, "image", "image_name", "has_candidate")
     if "no_candidate_images" in image_source:
@@ -86,7 +82,7 @@ def build_merged_rank(anno_source, image_source):
         if (not isinstance(reported, list) or len(reported) != len(set(reported))
                 or set(reported) != {entry["image_name"] for entry in no_candidate_images}):
             raise ValueError("无候选图片清单与图片排名不一致")
-    merged = merge_evidence(annos, images)
+    merged = merge_evidence(annos, images, image_percentile_scale=image_percentile_scale)
     # 保留原来的三段结构：无重叠标注、混合排序、无候选图片。
     all_ranking = no_overlap_annos + merged + no_candidate_images
     for position, entry in enumerate(all_ranking, start=1):
@@ -95,7 +91,7 @@ def build_merged_rank(anno_source, image_source):
         "merge_rule": {
             "description": "Sort evidence-backed items by merge_percentile, ascending",
             "percentile_formula": "(first_tied_position + last_tied_position - 1) / (2 * group_size)",
-            "image_percentile_scale": IMAGE_PERCENTILE_SCALE,
+            "image_percentile_scale": image_percentile_scale,
             "merge_percentile_formula": "anno: group_percentile; image: group_percentile * image_percentile_scale",
             "group_rank_direction": "1 is most suspicious within its own group",
             "percentile_direction": "smaller is more suspicious",
@@ -115,11 +111,21 @@ def build_merged_rank(anno_source, image_source):
     }
 
 
-def main():
-    result = build_merged_rank(read_json(ANNO_RANK_PATH), read_json(IMAGE_RANK_PATH))
-    save_json(OUTPUT_PATH, result)
-    print(f"已合并 {result['counts']['total_items']} 个条目：{OUTPUT_PATH}")
-
-
 if __name__ == "__main__":
-    main()
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    dataset_name = "voc"
+    model_name = "yolov7"
+    fault_ratio = 0.1
+    repeat_id = 1
+    image_percentile_scale = 0.1 if dataset_name == "visdrone" else 1.0
+
+    experiment_path = f"{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+    rank_dir = data_root / "dual_branch/process_features" / experiment_path
+    output_path = rank_dir / "merged_rank.json"
+
+    result = build_merged_rank(
+        read_json(rank_dir / "topsis_ranking.json"), read_json(rank_dir / "miss_image_ranking.json"),
+        image_percentile_scale=image_percentile_scale,
+    )
+    save_json(output_path, result)
+    print(f"已合并 {result['counts']['total_items']} 个条目：{output_path}")

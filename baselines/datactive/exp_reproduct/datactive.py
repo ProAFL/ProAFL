@@ -91,6 +91,7 @@ def main():
     print(f"rankResult saved at:{rank_result_save_path}")
     afpd = calcu_afpd(results)
     afpd = round(afpd,3)
+    # 转换为idd
     converted_rank = convert_datactive_rank(results,bg_clss_id)
     converted_rank_save_path =os.path.join(rank_result_save_dir,"converted_rank.joblib")
     joblib.dump(converted_rank,converted_rank_save_path)

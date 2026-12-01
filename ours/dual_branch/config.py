@@ -8,23 +8,8 @@ DATA_ROOT = Path(read_yaml("config.yaml")["exp_data_dir"])
 DATASETNAME = "voc"    # voc | kitti | visdrone
 MODEL_NAME = "yolov7"  # yolov7 | rtdetr | frcnn | fcos
 FAULT_RATIO = 0.1
-REPEAT_ID = 2
-'''
-EXPERIMENT_IDS = {
-    ("voc", "yolov7"): 1791094449,
-    ("kitti", "yolov7"): 1792056154,
-    ("visdrone", "yolov7"): 1791968956,
-    ("voc", "rtdetr"): 1792398239,
-    ("kitti", "rtdetr"): 1792556872,
-    ("visdrone", "rtdetr"): 1792504350,
-    ("voc", "frcnn"): 1792570209,
-    ("kitti", "frcnn"): 1792642708,
-    ("visdrone", "frcnn"): 1792917048, # 1792748834,1792917048(500per)，1792933936
-    ("visdrone", "fcos"):1793025492 
-}
-EXPID = EXPERIMENT_IDS[(DATASETNAME, MODEL_NAME)]
-'''
-# EPOCHS = 100 if (DATASETNAME, MODEL_NAME) == ("voc", "rtdetr") else 50
+REPEAT_ID = 1
+
 EPOCHS = 50
 LATE_EPOCHS = 10
 
@@ -48,12 +33,7 @@ else:
 
 ANNOTATIONS_PATH = DATA_ROOT / f"fault_inject/{FAULT_RATIO}/{DATASETNAME}/coco_format/annotations_no_miss.json"
 
-'''
-PREDICTIONS_DIR = DATA_ROOT / (
-    f"collection_process_info/{DATASETNAME}/{MODEL_NAME}/collected_predict_boxes/"
-    f"inject_{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}_{EXPID}"
-)
-'''
+
 # 统一使用不带实验编号的 repeat 目录。
 PREDICTIONS_DIR = DATA_ROOT / (
     f"collection_process_info/{DATASETNAME}/{MODEL_NAME}/collected_predict_boxes/"

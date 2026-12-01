@@ -1,16 +1,15 @@
 """提取图片六特征并进行 TOPSIS 排序，图片分支不做双分支改动。"""
 
 import math
+from pathlib import Path
 
 import numpy as np
 
 from ours.dual_branch.common import read_json, save_json, topsis_scores, rank_rows
-from ours.dual_branch.config import METRICS_DIR, FEATURES_DIR, LATE_EPOCHS
 from ours.dual_branch.process_metrics_img import box_iou, validate_box
+from ours.small_utils import read_yaml
 
 
-METRICS_PATH = METRICS_DIR / "miss_process_metrics.json"
-OUTPUT_DIR = FEATURES_DIR
 FEATURE_NAMES = (
     "all_presence_rate", "late_presence_rate",
     "all_confidence_evidence", "late_confidence_evidence",
@@ -115,10 +114,11 @@ def build_ranking(features_by_image):
     return ranking, used_names
 
 
-def save_results(features, epochs, ranking, used_names):
+def save_results(features, epochs, ranking, used_names, *, output_dir, late_epochs):
     """集中保存图片结果，并返回供合并使用的排名数据。"""
-    save_json(OUTPUT_DIR / "miss_process_features.json", {
-        "epochs": epochs, "late_epochs": LATE_EPOCHS, "feature_names": FEATURE_NAMES, "images": features,
+    output_dir = Path(output_dir)
+    save_json(output_dir / "miss_process_features.json", {
+        "epochs": epochs, "late_epochs": late_epochs, "feature_names": FEATURE_NAMES, "images": features,
     })
     source = {
         "method": "equal_weight_topsis", "feature_names": FEATURE_NAMES,
@@ -129,16 +129,23 @@ def save_results(features, epochs, ranking, used_names):
         "no_candidate_images": [name for name, row in features.items() if not row["has_candidate"]],
         "ranking": ranking,
     }
-    save_json(OUTPUT_DIR / "miss_image_ranking.json", source)
-    print(f"已保存 {len(ranking)} 张图片的排名：{OUTPUT_DIR}")
+    save_json(output_dir / "miss_image_ranking.json", source)
+    print(f"已保存 {len(ranking)} 张图片的排名：{output_dir}")
     return source
 
 
-def main():
-    features, epochs = build_image_features(read_json(METRICS_PATH), LATE_EPOCHS)
-    ranking, used_names = build_ranking(features)
-    save_results(features, epochs, ranking, used_names)
-
-
 if __name__ == "__main__":
-    main()
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    dataset_name = "voc"
+    model_name = "yolov7"
+    fault_ratio = 0.1
+    repeat_id = 1
+    late_epochs = 10
+
+    experiment_path = f"{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+    metrics_path = data_root / "dual_branch/process_metrics" / experiment_path / "miss_process_metrics.json"
+    output_dir = data_root / "dual_branch/process_features" / experiment_path
+
+    features, epochs = build_image_features(read_json(metrics_path), late_epochs)
+    ranking, used_names = build_ranking(features)
+    save_results(features, epochs, ranking, used_names, output_dir=output_dir, late_epochs=late_epochs)

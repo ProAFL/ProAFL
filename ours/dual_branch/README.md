@@ -17,13 +17,15 @@
 
 ## 运行
 
-流水线使用 Python 常量配置，不解析命令行参数。直接修改 `run_pipeline.py` 顶部：
+在 `run_pipeline.py` 底部的 `__main__` 中修改运行配置：
 
 ```python
-GEOMETRY_WEIGHT = 1.0         # 正式 4+4 对称八维，两分支等优先级
-FEATURE_DIMENSIONS = 8        # 改为 6 使用原版 3+3 六维；8 使用扩展 4+4 八维
-PREDICTIONS_DIR_OVERRIDE = None  # 使用 config.py 的预测目录
-REUSE_METRICS = False         # 默认重新收集；同一预测来源的度量可设 True 复用
+data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+geometry_weight = 1.0       # 正式 4+4 对称八维，两分支等优先级
+feature_dimensions = 8      # 改为 6 使用原版 3+3 六维；8 使用扩展 4+4 八维
+reuse_metrics = False       # 默认重新收集；同一预测来源的度量可设 True 复用
+epochs = 50
+late_epochs = 10
 ```
 
 从仓库根目录运行：
@@ -32,20 +34,16 @@ REUSE_METRICS = False         # 默认重新收集；同一预测来源的度量
 python -m ours.dual_branch.run_pipeline
 ```
 
-`run_pipeline.py` 的 `main` 读取上述常量，默认选择正式对称八维。
-原六项特征始终保留。`FEATURE_DIMENSIONS = 6` 会独立运行原六维排序，
+批量范围由 `run_pipeline.py` 底部 `__main__` 中的数据集、模型和 repeat 列表决定。
+流水线直接用循环变量拼接标注、预测和输出路径，数据根目录取自 `config.yaml`。
+缺少文件的组合会被报告，后续组合继续运行。批次存在缺失时退出码为 `1`。
+
+`run_pipeline.py` 的 `main` 单次运行一组，默认选择正式对称八维。
+原六项特征始终保留。`feature_dimensions = 6` 会独立运行原六维排序，
 不计算新增两项，也不回查完整类别预测得分；两种模式都集中在 `process_feature.py`。
 流水线依次收集标注轨迹、收集漏标候选轨迹、排序标注、排序图片、合并排名。
-`REUSE_METRICS = True` 仅跳过前两步，仍重建特征与排名；八维模式会回查完整类别得分。
+`reuse_metrics = True` 仅跳过前两步，仍重建特征与排名；八维模式会回查完整类别得分。
 复用模式会先检查两份过程度量文件存在，缺失则在写入前报错。
-
-Python 调用：
-
-```python
-from ours.dual_branch.run_pipeline import main
-
-main(reuse_metrics=True)
-```
 
 如果已有图片排名，仅更新标注排序和最终合并排名：
 
@@ -56,9 +54,11 @@ python -m ours.dual_branch.merge_rank
 
 ## 配置与输入
 
-`config.py` 统一配置数据集、模型、故障比例、repeat、轮数及输入/输出目录。
-本次默认是 VisDrone / YOLOv7 / 0.1 / repeat_1，50 轮，最后 10 轮作为后期窗口。
-类别首次达到阈值为 `0.1`，IoU 首次达到阈值为 `0.45`，均使用严格大于判定。
+批量实验的故障比例、轮数、后期窗口、标注阈值、图片轨迹阈值和图片合并系数都在 `run_pipeline.py` 底部的 `__main__` 设置。
+单独运行各阶段脚本时，在对应 `.py` 文件底部的 `__main__` 设置实验和参数。
+连续运行多个阶段时，各脚本的数据集、模型、故障比例和 repeat 应一致。
+默认后期窗口为最后 10 轮。类别首次达到阈值为 VisDrone `0.1`，其余数据集 `0.25`。
+默认 IoU 首次达到阈值为 `0.45`，两种阈值均使用严格大于判定。
 
 预测目录统一使用不带实验编号的路径：
 
@@ -67,11 +67,10 @@ python -m ours.dual_branch.merge_rank
 ```
 
 例如 VOC/YOLOv7 使用 `inject_0.1_repeat/repeat_1`。
-切换预测来源后必须用 `REUSE_METRICS = False` 重新采集标注和图片过程度量，
+切换预测来源后必须用 `reuse_metrics = False` 重新采集标注和图片过程度量，
 避免旧缓存中的预测框 ID 与新预测不一致。默认配置会重新采集；
 完成后，如预测和标注均未变化，可设为 `True` 复用。
-也可以用流水线的 `PREDICTIONS_DIR_OVERRIDE` 常量显式覆盖预测目录。
-`EPOCHS` 必须与实际采集轮数一致。
+`epochs` 必须与实际采集轮数一致。修改轮数或图片轨迹阈值后需要重新收集度量。
 
 八维模式下，`process_feature.py` 内部按每轮已有的匹配预测框 ID 回查完整 `probs`，
 逐轮释放预测数据，不重新训练或重新做框两两匹配；同时检查 ID 和标注类别得分，
@@ -100,18 +99,13 @@ python -m ours.dual_branch.merge_rank
 `repair.py` 继续读取原来的 `merged_rank.json` 路径。
 运行上述命令会更新配置目录中的对应结果，复用模式不改动两份过程度量文件。
 
-仅生成独立预览：
-
-```bash
-python -m ours.dual_branch.process_feature --output-dir /tmp/symmetric_preview
-```
-
-默认 `merge_rank` 不会自动读取这个预览目录。
+生成独立预览时，在 `process_feature.py` 的 `__main__` 中将 `output_dir` 指向预览目录，
+例如 `Path("/tmp/symmetric_preview")`，然后运行 `python -m ours.dual_branch.process_feature`。
 
 本次配置的同预算 137280 离线修复模拟为：分类 29856、定位 18220、
 冗余 33930、漏标 22812，合计 104818，修复率 76.35%。
 这是当前 repeat 的注入故障评估结果，尚未验证重训练 mAP。
 
-正式实现已集中在 `process_feature.py`，流水线可用 `FEATURE_DIMENSIONS` 选择 6 或 8。
-`GEOMETRY_WEIGHT` 可调整分支优先级；程序调用时，`build_results` 与
-`save_results` 应传入相同的权重和 `feature_dimensions`。
+正式实现已集中在 `process_feature.py`，流水线可用 `feature_dimensions` 选择 6 或 8。
+`geometry_weight` 可调整分支优先级。程序调用 `build_results` 与 `save_results` 时，
+为两者传入相同的权重、特征维度、轮数、后期窗口和阈值，并为 `save_results` 指定输出目录。

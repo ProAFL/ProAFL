@@ -2,10 +2,9 @@
 
 复用 process_metrics.json 的框匹配结果，回查原预测文件的完整类别得分。
 输出字段和返回结构兼容原有合并与修复模块。
-运行本模块会写入同一个 FEATURES_DIR；对照实验可通过 --output-dir 隔离。
+运行本模块会写入 __main__ 中设置的输出目录。
 """
 
-import argparse
 from collections import defaultdict
 import math
 from pathlib import Path
@@ -15,10 +14,7 @@ import numpy as np
 from ours.dual_branch.common import (
     rank_rows, read_json, save_json, suspicious_percentiles, topsis_scores,
 )
-from ours.dual_branch.config import (
-    ANNOTATIONS_PATH, EPOCHS, FEATURES_DIR, METRICS_DIR, LATE_EPOCHS, PREDICTIONS_DIR,
-    CONF_THRESHOLD, IOU_THRESHOLD,
-)
+from ours.small_utils import read_yaml
 
 
 BASE_FEATURE_NAMES = (
@@ -29,8 +25,6 @@ CLASS_TRAJECTORY_FEATURE_NAMES = ("relative_class_margin", "alternative_class_pe
 CLASS_MATCH_IOU = 0.5
 MIN_PREDICTION_CONF = 0.25
 STRONG_CLASS_MARGIN = 0.5
-METRICS_PATH = METRICS_DIR / "process_metrics.json"
-OUTPUT_DIR = FEATURES_DIR
 DEFAULT_GEOMETRY_WEIGHT = 1.0 # float:（0,1]
 DEFAULT_FEATURE_DIMENSIONS = 8
 CLASS_PROCESS_FEATURE_NAMES = ("persistent_class_margin", "alternative_class_persistence")
@@ -52,25 +46,25 @@ def first_reach_fraction(values, threshold):
     return next((epoch for epoch, value in enumerate(values) if value > threshold), len(values)) / len(values)
 
 
-def extract_base_features(metric):
+def extract_base_features(metric, *, epochs, late_epochs, conf_threshold, iou_threshold):
     conf = np.asarray(metric["conf_list"], dtype=np.float64)
     iou = np.asarray(metric["iou_list"], dtype=np.float64)
     overlap = metric["has_overlap_list"]
-    if conf.shape != (EPOCHS,) or iou.shape != (EPOCHS,) or len(overlap) != EPOCHS:
-        raise ValueError(f"每个标注必须包含 {EPOCHS} 轮轨迹")
-    if not 1 <= LATE_EPOCHS <= EPOCHS or not all(type(v) is bool for v in overlap):
+    if conf.shape != (epochs,) or iou.shape != (epochs,) or len(overlap) != epochs:
+        raise ValueError(f"每个标注必须包含 {epochs} 轮轨迹")
+    if not 1 <= late_epochs <= epochs or not all(type(v) is bool for v in overlap):
         raise ValueError("后期窗口或重叠标记不合法")
-    if not 0 <= CONF_THRESHOLD <= 1 or not 0 <= IOU_THRESHOLD <= 1:
+    if not 0 <= conf_threshold <= 1 or not 0 <= iou_threshold <= 1:
         raise ValueError("首次达到阈值必须位于 [0,1]")
     if any(not np.all(np.isfinite(values)) or np.any((values < 0) | (values > 1)) for values in (conf, iou)):
         raise ValueError("置信度和 IoU 必须是 [0,1] 内的有限值")
     return {
-        "late_conf_deficit": 1.0 - float(conf[-LATE_EPOCHS:].mean()),
+        "late_conf_deficit": 1.0 - float(conf[-late_epochs:].mean()),
         "all_conf_deficit": 1.0 - float(conf.mean()),
-        "first_conf_reach": first_reach_fraction(conf, CONF_THRESHOLD),
-        "late_iou_deficit": 1.0 - float(iou[-LATE_EPOCHS:].mean()),
+        "first_conf_reach": first_reach_fraction(conf, conf_threshold),
+        "late_iou_deficit": 1.0 - float(iou[-late_epochs:].mean()),
         "all_iou_deficit": 1.0 - float(iou.mean()),
-        "first_iou_reach": first_reach_fraction(iou, IOU_THRESHOLD),
+        "first_iou_reach": first_reach_fraction(iou, iou_threshold),
     }, not any(overlap)
 
 
@@ -164,7 +158,7 @@ def fuse_branch_percentiles(class_percentiles, geometry_percentiles,
     return np.maximum(class_percentiles, geometry_weight * np.asarray(geometry_percentiles))
 
 
-def persistent_iou_deficit(metric):
+def persistent_iou_deficit(metric, *, epochs, iou_threshold):
     """平均可观测几何分歧 × 最长连续显著几何分歧占比。
 
     调用前由原六特征提取器检查轨迹；无匹配是证据缺失，不计作持续冲突。
@@ -174,17 +168,19 @@ def persistent_iou_deficit(metric):
     for iou, observed in zip(metric["iou_list"], metric["has_overlap_list"]):
         if observed:
             total_deficit += 1.0 - iou
-        if observed and iou <= IOU_THRESHOLD:
+        if observed and iou <= iou_threshold:
             current += 1
             longest = max(longest, current)
         else:
             current = 0
-    return (total_deficit / EPOCHS) * (longest / EPOCHS)
+    return (total_deficit / epochs) * (longest / epochs)
 
 
-def extract_features(metric, category_id, class_features):
+def extract_features(metric, category_id, class_features, *, epochs, late_epochs, conf_threshold, iou_threshold):
     """保留原六特征，补充类别/几何持续冲突及类别连续支持辅助统计。"""
-    features, never_overlapped = extract_base_features(metric) # 6个基本特征，是否从来都没有overlap
+    features, never_overlapped = extract_base_features(
+        metric, epochs=epochs, late_epochs=late_epochs, conf_threshold=conf_threshold, iou_threshold=iou_threshold,
+    )
     if type(category_id) is not int or category_id < 0:
         raise ValueError("标注类别必须是非负整数")
     for name in CLASS_TRAJECTORY_FEATURE_NAMES:
@@ -198,13 +194,14 @@ def extract_features(metric, category_id, class_features):
     persistence = float(class_features["alternative_class_persistence"])
     features["persistent_class_margin"] = float(class_features["relative_class_margin"]) * persistence
     features["alternative_class_persistence"] = persistence
-    features["persistent_iou_deficit"] = persistent_iou_deficit(metric)
+    features["persistent_iou_deficit"] = persistent_iou_deficit(metric, epochs=epochs, iou_threshold=iou_threshold)
     return features, never_overlapped
 
 
 def build_results(annotations_path, metrics_path, predictions_dir=None, class_features=None,
                   geometry_weight=DEFAULT_GEOMETRY_WEIGHT,
-                  feature_dimensions=DEFAULT_FEATURE_DIMENSIONS):
+                  feature_dimensions=DEFAULT_FEATURE_DIMENSIONS, *, epochs, late_epochs,
+                  conf_threshold, iou_threshold):
     """只使用当前标注类别和预测轨迹，不使用 fault_type 或正确标签。"""
     # ("late_conf_deficit", "all_conf_deficit", "first_conf_reach", "persistent_class_margin")
     # ("late_iou_deficit", "all_iou_deficit", "first_iou_reach","persistent_iou_deficit")
@@ -220,20 +217,25 @@ def build_results(annotations_path, metrics_path, predictions_dir=None, class_fe
         raise ValueError("标注 ID 与过程度量 ID 不一致")
     if feature_dimensions == 8:
         if class_features is None:
-            class_features = collect_class_features(
-                annotation_data, metrics,
-                PREDICTIONS_DIR if predictions_dir is None else predictions_dir, EPOCHS,
-            )
+            if predictions_dir is None:
+                raise ValueError("八维模式需要提供 predictions_dir 或已计算的 class_features")
+            class_features = collect_class_features(annotation_data, metrics, predictions_dir, epochs)
         if set(class_features) != set(metrics):
             raise ValueError("类别过程特征 ID 与过程度量 ID 不一致")
     features, missing_flags = {}, []
     for annotation_id in ids:
         if feature_dimensions == 6:
             # 原六维只使用既有 conf/IoU 轨迹，不读取额外类别预测文件。
-            row, missing = extract_base_features(metrics[str(annotation_id)])
+            row, missing = extract_base_features(
+                metrics[str(annotation_id)], epochs=epochs, late_epochs=late_epochs,
+                conf_threshold=conf_threshold, iou_threshold=iou_threshold,
+            )
         else:
-            row, missing = extract_features(metrics[str(annotation_id)], by_id[annotation_id]["category_id"],
-                                            class_features[str(annotation_id)])
+            row, missing = extract_features(
+                metrics[str(annotation_id)], by_id[annotation_id]["category_id"],
+                class_features[str(annotation_id)], epochs=epochs, late_epochs=late_epochs,
+                conf_threshold=conf_threshold, iou_threshold=iou_threshold,
+            )
         features[str(annotation_id)] = row
         missing_flags.append(missing)
     no_overlap = np.asarray(missing_flags, dtype=bool)
@@ -273,14 +275,14 @@ def build_results(annotations_path, metrics_path, predictions_dir=None, class_fe
 
 
 def save_results(features, ranking, branches, no_overlap,
-                 geometry_weight=DEFAULT_GEOMETRY_WEIGHT, output_dir=None,
-                 feature_dimensions=DEFAULT_FEATURE_DIMENSIONS):
+                 geometry_weight=DEFAULT_GEOMETRY_WEIGHT, feature_dimensions=DEFAULT_FEATURE_DIMENSIONS, *,
+                 output_dir, epochs, late_epochs, conf_threshold, iou_threshold):
     """输出兼容 merge_rank、repair 以及流水线的内存对象传递。"""
     class_names, geometry_names = get_branch_feature_names(feature_dimensions)
     feature_names = BASE_FEATURE_NAMES if feature_dimensions == 6 else FEATURE_NAMES
     if any(set(row) != set(feature_names) for row in features.values()):
         raise ValueError("保存时的 feature_dimensions 与特征不一致，请与 build_results 使用相同维数")
-    output_dir = OUTPUT_DIR if output_dir is None else Path(output_dir)
+    output_dir = Path(output_dir)
     # validate_geometry_weight(geometry_weight)
     for row in branches.values():
         expected = max(row["class_percentile"], geometry_weight * row["geometry_percentile"])
@@ -304,9 +306,9 @@ def save_results(features, ranking, branches, no_overlap,
         },
         "score_direction": "higher_is_more_suspicious",
         "score_range": [0.0, 1.0],
-        "epochs": EPOCHS, "late_epochs": LATE_EPOCHS,
-        "conf_threshold_strictly_greater_than": CONF_THRESHOLD,
-        "iou_threshold_strictly_greater_than": IOU_THRESHOLD,
+        "epochs": epochs, "late_epochs": late_epochs,
+        "conf_threshold_strictly_greater_than": conf_threshold,
+        "iou_threshold_strictly_greater_than": iou_threshold,
         "class_process_features": {
             "minimum_match_iou": CLASS_MATCH_IOU,
             "minimum_prediction_confidence": MIN_PREDICTION_CONF,
@@ -317,7 +319,7 @@ def save_results(features, ranking, branches, no_overlap,
             "fusion": "max(class_percentile, geometry_weight * geometry_percentile)",
         },
         "geometry_process_features": {
-            "conflict_iou_at_most": IOU_THRESHOLD,
+            "conflict_iou_at_most": iou_threshold,
             "persistent_iou_deficit_formula": "mean(observed * (1 - iou)) * longest_consecutive_observed_low_iou_run / epochs",
             "missing_observation_policy": "zero evidence and interrupt the conflict run",
         },
@@ -335,19 +337,35 @@ def save_results(features, ranking, branches, no_overlap,
     return source
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
-    parser.add_argument("--predictions-dir", type=Path, default=PREDICTIONS_DIR)
-    parser.add_argument("--geometry-weight", type=float, default=DEFAULT_GEOMETRY_WEIGHT,
-                        help="geometry branch priority in [0,1]; 1 restores equal-priority fusion")
-    parser.add_argument("--feature-dimensions", type=int, choices=(6, 8), default=DEFAULT_FEATURE_DIMENSIONS)
-    args = parser.parse_args(argv)
-    save_results(*build_results(ANNOTATIONS_PATH, METRICS_PATH, args.predictions_dir,
-                               geometry_weight=args.geometry_weight, feature_dimensions=args.feature_dimensions),
-                 geometry_weight=args.geometry_weight, feature_dimensions=args.feature_dimensions,
-                 output_dir=args.output_dir)
-
-
 if __name__ == "__main__":
-    main()
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    dataset_name = "voc"
+    model_name = "yolov7"
+    fault_ratio = 0.1
+    repeat_id = 1
+    epochs = 50
+    late_epochs = 10
+    conf_threshold = 0.1 if dataset_name == "visdrone" else 0.25
+    iou_threshold = 0.45
+    geometry_weight = 1.0
+    feature_dimensions = 8
+
+    annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+    predictions_dir = data_root / (
+        f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
+        f"inject_{fault_ratio}_repeat/repeat_{repeat_id}"
+    )
+    experiment_path = f"{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+    metrics_path = data_root / "dual_branch/process_metrics" / experiment_path / "process_metrics.json"
+    output_dir = data_root / "dual_branch/process_features" / experiment_path
+
+    feature_settings = {
+        "epochs": epochs,
+        "late_epochs": late_epochs,
+        "conf_threshold": conf_threshold,
+        "iou_threshold": iou_threshold,
+        "geometry_weight": geometry_weight,
+        "feature_dimensions": feature_dimensions,
+    }
+    results = build_results(annotations_path, metrics_path, predictions_dir=predictions_dir, **feature_settings)
+    save_results(*results, output_dir=output_dir, **feature_settings)

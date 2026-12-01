@@ -1,17 +1,12 @@
 """收集漏标候选的位置轨迹，保持原图片分支的筛选和关联规则。"""
 
 import math
+from pathlib import Path
 from statistics import median
 
 from ours.dual_branch.common import read_json, save_json
-from ours.dual_branch.config import (
-    ANNOTATIONS_PATH, PREDICTIONS_DIR, METRICS_DIR, EPOCHS,
-    MIN_CANDIDATE_CONF, MAX_ANNO_IOU, MAX_ANNO_COVERAGE, DUPLICATE_IOU, TRACK_IOU,
-)
 from ours.dual_branch.process_metrics import box_iou
-
-
-OUTPUT_PATH = METRICS_DIR / "miss_process_metrics.json"
+from ours.small_utils import read_yaml
 
 
 def validate_box(box, description):
@@ -41,7 +36,7 @@ def load_visible_annotations(path):
     return images
 
 
-def deduplicate_predictions(predictions, image_name, epoch):
+def deduplicate_predictions(predictions, image_name, epoch, *, duplicate_iou):
     """同轮几乎重合的多类别预测只保留最高置信度，沿用原规则。"""
     normalized = []
     for prediction in predictions:
@@ -59,21 +54,21 @@ def deduplicate_predictions(predictions, image_name, epoch):
                            "predicted_cls": prediction["predicted_cls"]})
     kept = []
     for prediction in sorted(normalized, key=lambda row: -row["conf"]):
-        if all(box_iou(prediction["bbox"], other["bbox"]) < DUPLICATE_IOU for other in kept):
+        if all(box_iou(prediction["bbox"], other["bbox"]) < duplicate_iou for other in kept):
             kept.append(prediction)
     return kept
 
 
-def select_candidates(predictions, annotation_boxes):
+def select_candidates(predictions, annotation_boxes, *, min_candidate_conf, max_anno_iou, max_anno_coverage):
     candidates = []
     for prediction in predictions:
-        if prediction["conf"] < MIN_CANDIDATE_CONF:
+        if prediction["conf"] < min_candidate_conf:
             continue
         box = prediction["bbox"]
         area = (box[2] - box[0]) * (box[3] - box[1])
         max_iou = max((box_iou(box, anno) for anno in annotation_boxes), default=0.0)
         max_coverage = max((intersection_area(box, anno) / area for anno in annotation_boxes), default=0.0)
-        if max_iou < MAX_ANNO_IOU and max_coverage < MAX_ANNO_COVERAGE:
+        if max_iou < max_anno_iou and max_coverage < max_anno_coverage:
             candidates.append({**prediction, "max_anno_iou": max_iou,
                                "max_anno_coverage": max_coverage})
     return candidates
@@ -98,13 +93,13 @@ def add_to_track(track, prediction, epoch):
     track["representative_bbox"] = [median(box[k] for box in boxes) for k in range(4)]
 
 
-def connect_epoch(tracks, candidates, epoch, epochs):
+def connect_epoch(tracks, candidates, epoch, epochs, *, track_iou):
     """按 IoU 从大到小贪心一对一关联；未关联候选创建新轨迹。"""
     pairs = []
     for track_index, track in enumerate(tracks):
         for candidate_index, candidate in enumerate(candidates):
             iou = box_iou(track["representative_bbox"], candidate["bbox"])
-            if iou >= TRACK_IOU:
+            if iou >= track_iou:
                 pairs.append((-iou, track_index, candidate_index))
     used_tracks, used_candidates = set(), set()
     for _, track_index, candidate_index in sorted(pairs):
@@ -119,9 +114,10 @@ def connect_epoch(tracks, candidates, epoch, epochs):
             tracks.append(track)
 
 
-def collect_metrics(annotation_path, predictions_dir, epochs):
-    thresholds = (MIN_CANDIDATE_CONF, MAX_ANNO_IOU, MAX_ANNO_COVERAGE, DUPLICATE_IOU, TRACK_IOU)
-    if epochs <= 0 or any(not 0 <= value <= 1 for value in thresholds) or DUPLICATE_IOU <= TRACK_IOU:
+def collect_metrics(annotation_path, predictions_dir, epochs, *, settings):
+    duplicate_iou = settings["duplicate_iou_inclusive"]
+    track_iou = settings["track_iou_inclusive"]
+    if epochs <= 0 or any(not 0 <= value <= 1 for value in settings.values()) or duplicate_iou <= track_iou:
         raise ValueError("训练轮数或图片轨迹阈值不合法")
     images = load_visible_annotations(annotation_path)
     result = {name: {"image_id": row["image_id"], "candidate_count_per_epoch": [], "tracks": []}
@@ -133,22 +129,40 @@ def collect_metrics(annotation_path, predictions_dir, epochs):
             boxes = predictions.get(name, {}).get("predicted_bboxs", [])
             if not isinstance(boxes, list):
                 raise ValueError(f"预测框列表不合法：epoch {epoch}, {name}")
-            candidates = select_candidates(deduplicate_predictions(boxes, name, epoch), image["annotation_boxes"])
+            boxes = deduplicate_predictions(boxes, name, epoch, duplicate_iou=duplicate_iou)
+            candidates = select_candidates(
+                boxes, image["annotation_boxes"], min_candidate_conf=settings["min_candidate_conf"],
+                max_anno_iou=settings["max_anno_iou_exclusive"],
+                max_anno_coverage=settings["max_anno_coverage_exclusive"],
+            )
             result[name]["candidate_count_per_epoch"].append(len(candidates))
-            connect_epoch(result[name]["tracks"], candidates, epoch, epochs)
-    return {"epochs": epochs, "settings": {
-        "min_candidate_conf": MIN_CANDIDATE_CONF,
-        "max_anno_iou_exclusive": MAX_ANNO_IOU,
-        "max_anno_coverage_exclusive": MAX_ANNO_COVERAGE,
-        "duplicate_iou_inclusive": DUPLICATE_IOU, "track_iou_inclusive": TRACK_IOU,
-    }, "images": result}
-
-
-def main():
-    metrics = collect_metrics(ANNOTATIONS_PATH, PREDICTIONS_DIR, EPOCHS)
-    save_json(OUTPUT_PATH, metrics)
-    print(f"已保存 {len(metrics['images'])} 张图片的过程度量：{OUTPUT_PATH}")
+            connect_epoch(result[name]["tracks"], candidates, epoch, epochs, track_iou=track_iou)
+    return {"epochs": epochs, "settings": settings, "images": result}
 
 
 if __name__ == "__main__":
-    main()
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    dataset_name = "voc"
+    model_name = "yolov7"
+    fault_ratio = 0.1
+    repeat_id = 1
+    epochs = 50
+    image_metric_settings = {
+        "min_candidate_conf": 0.25,
+        "max_anno_iou_exclusive": 0.2,
+        "max_anno_coverage_exclusive": 0.5,
+        "duplicate_iou_inclusive": 0.97,
+        "track_iou_inclusive": 0.5,
+    }
+
+    annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+    predictions_dir = data_root / (
+        f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
+        f"inject_{fault_ratio}_repeat/repeat_{repeat_id}"
+    )
+    experiment_path = f"{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+    output_path = data_root / "dual_branch/process_metrics" / experiment_path / "miss_process_metrics.json"
+
+    metrics = collect_metrics(annotations_path, predictions_dir, epochs, settings=image_metric_settings)
+    save_json(output_path, metrics)
+    print(f"已保存 {len(metrics['images'])} 张图片的过程度量：{output_path}")

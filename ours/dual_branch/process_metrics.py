@@ -1,12 +1,10 @@
 """收集标注框的类别得分、IoU 轨迹；从仓库根目录用 -m 方式启动。"""
 
 from collections import defaultdict
+from pathlib import Path
 
 from ours.dual_branch.common import read_json, save_json
-from ours.dual_branch.config import ANNOTATIONS_PATH, PREDICTIONS_DIR, METRICS_DIR, EPOCHS
-
-
-OUTPUT_PATH = METRICS_DIR / "process_metrics.json"
+from ours.small_utils import read_yaml
 
 
 def box_iou(box_a, box_b):
@@ -88,12 +86,22 @@ def collect_process_metrics(annotation_path, predictions_dir, epochs):
     return metrics
 
 
-def main():
-    metrics = collect_process_metrics(ANNOTATIONS_PATH, PREDICTIONS_DIR, EPOCHS)
-    save_json(OUTPUT_PATH, metrics)
-    print(f"已保存 {len(metrics)} 个标注的过程度量：{OUTPUT_PATH}")
-
-
 if __name__ == "__main__":
-    main()
- 
+    data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
+    dataset_name = "voc"
+    model_name = "yolov7"
+    fault_ratio = 0.1
+    repeat_id = 1
+    epochs = 50
+
+    annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+    predictions_dir = data_root / (
+        f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
+        f"inject_{fault_ratio}_repeat/repeat_{repeat_id}"
+    )
+    experiment_path = f"{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+    output_path = data_root / "dual_branch/process_metrics" / experiment_path / "process_metrics.json"
+
+    metrics = collect_process_metrics(annotations_path, predictions_dir, epochs)
+    save_json(output_path, metrics)
+    print(f"已保存 {len(metrics)} 个标注的过程度量：{output_path}")
