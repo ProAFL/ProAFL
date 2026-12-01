@@ -3,6 +3,7 @@
 import json
 import joblib
 from pathlib import Path
+from utils.common import read_yaml
 
 from helper.data_organization_tools import (
     get_all_error_imgset,
@@ -18,19 +19,12 @@ from ours.rank.analyse.common import (
 )
 
 
-DATA_ROOT = Path("/data/mml/data_debugging_data/ProAFL_data")
-DATASETNAME = "kitti" # voc|kitti|visdrone 
-RANK_DIR = DATA_ROOT / f"rank/datactive/{DATASETNAME}/0.1/repeat_1"
-RANK_PATH = RANK_DIR / "converted_rank.joblib"
-ANNOTATIONS_PATH = DATA_ROOT / f"fault_inject/0.1/{DATASETNAME}/coco_format/annotations_with_miss.json"
-RANK_HOT_PATH = RANK_DIR / "rank_hot.png"
-CUTOFF = 0.4
 
 
 def main():
-    with open(ANNOTATIONS_PATH, encoding="utf-8") as file:
+    with open(annotations_path, encoding="utf-8") as file:
         annotations = json.load(file)
-    ranking = joblib.load(RANK_PATH)
+    ranking = joblib.load(rank_path)
 
     explicit_faults = set(get_all_explicit_fault_annoids(annotations))
     miss_fault_images = get_all_miss_error_img_name_set(annotations)
@@ -43,7 +37,7 @@ def main():
     print(f"The total ranking omits {len(missing_faults)} fault items")
 
     apfd = compute_apfd(fault_items, ranking)
-    fpr, fnr, f1 = calc_fpr_fnr_f1(ranking, fault_items, cut_off=CUTOFF)
+    fpr, fnr, f1 = calc_fpr_fnr_f1(ranking, fault_items, cut_off=cutoff)
     top1 = calc_top1(annotations, ranking, fault_items, fault_images)
     exam = calc_exam(annotations, ranking)
 
@@ -58,9 +52,36 @@ def main():
     print(f"Top1: {top1}")
     print(f"Exam: {exam}")
 
-    draw_rank_hot([item in fault_items for item in ranking], RANK_HOT_PATH)
-    print(f"Rank heatmap saved to: {RANK_HOT_PATH}")
+    draw_rank_hot([item in fault_items for item in ranking], rank_hot_path)
+    print(f"Rank heatmap saved to: {rank_hot_path}")
+    indicator = {
+        "APFD":apfd,
+        "FNR":fnr,
+        "FPR":fpr,
+        "Top1":top1,
+        "Exam":exam
+    }
+    return indicator
 
 
 if __name__ == "__main__":
-    main()
+    config = read_yaml("config.yaml")
+    data_root = Path(config["exp_data_dir"])
+    dataset_name_list = ["voc","kitti","visdrone"]
+    fault_ratio = 0.1
+    repeat_ids = list(range(2,11))
+    cutoff = 0.4
+    indicator_dic = {}
+    for dataset_name in dataset_name_list:
+        indicator_dic[dataset_name] = {}
+        annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
+        for repeat_id in range(repeat_ids):
+            rank_dir = data_root / f"rank/datactive/{dataset_name}/{fault_ratio}/repeat_{repeat_id}"
+            rank_path = rank_dir / "converted_rank.joblib"
+            rank_hot_path = rank_dir / "rank_hot.png"
+            indicator = main()
+            indicator_dic[dataset_name][repeat_id] = indicator
+    save_path = data_root / "indicator_res" / "datactive.json"
+    with open(save_path, "w", encoding="utf-8") as f:
+        json.dump(indicator_dic, f, separators=(",", ":"))
+    print(f"结果保存在:{save_path}")
