@@ -45,8 +45,8 @@ def img_level_feature_importance():
         res = spearmanr(feature_values, isfault)
         auc = roc_auc_score(isfault, feature_values) if has_both_classes else float("nan")
         print(
-            f"feature_name:{feature_name}|stat:{res.statistic:.4f}|pvalue:{res.pvalue:.4f}"
-            f"|roc_auc:{auc:.6f}"
+            f"feature_name:{feature_name}|stat:{res.statistic:.3f}|pvalue:{res.pvalue:.3f}"
+            f"|roc_auc:{auc:.3f}"
         )
 
 def main():
@@ -59,7 +59,7 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])
 
-    dataset_name = "voc"
+    dataset_name = "visdrone" # voc|kitti|visdrone
     model_name = "yolov7"
     fault_ratio = 0.1
     repeat_id = 1

@@ -1,10 +1,11 @@
 '''
-过程特征的重要性讨论
+讨论:特征的重要性
 '''
 from pathlib import Path
-from scipy.stats import spearmanr
+
 from sklearn.metrics import roc_auc_score
-from utils.common import read_yaml,read_json
+
+from utils.common import read_json, read_yaml
 
 BASE_FEATURE_NAMES = (
     "late_conf_deficit", "all_conf_deficit", "first_conf_reach",
@@ -16,65 +17,60 @@ GEOMETRY_FEATURE_NAMES = BASE_FEATURE_NAMES[3:] + ("persistent_iou_deficit",)
 
 FEATURE_NAMES = CLASS_FEATURE_NAMES + GEOMETRY_FEATURE_NAMES # 8个特征名称
 
-def group_annoids():
-    anno_json = read_json(anno_with_miss_json_path)
-    annos = anno_json["annotations"]
-    group = {
-        "clean":[],
-        "fault_with_miss":[],
-        "fault_no_miss":[]
-    }
-    for anno in annos:
-        aid = int(anno["id"])
-        fault_type = int(anno["fault_type"])
-        if fault_type == 0:
-            group["clean"].append(aid)
-        elif fault_type != 0:
-            group["fault_with_miss"].append(aid)
-            if fault_type in [1,2,3]:
-                group["fault_no_miss"].append(aid)
-    return group
+FAULT_COMPARISONS = (
+    ("overall_auc", (1, 2, 3)),
+    ("class_auc", (1,)),
+    ("loc_auc", (2,)),
+    ("redunc_auc", (3,)),
+)
+
 
 def anno_level_feature_importance():
     feature_json = read_json(anno_process_features_json_path)
-    aid_group = group_annoids()
-    fault_aids = set(aid_group["fault_no_miss"])
-    
-    has_both_classes = len(set(isfault)) == 2
+    annotations = read_json(anno_with_miss_json_path)["annotations"]
+    fault_type_by_id = {
+        int(anno["id"]): int(anno["fault_type"]) for anno in annotations
+    }
+    annotated_features = [
+        (fault_type_by_id[int(anno_id)], features)
+        for anno_id, features in feature_json.items()
+    ]
+
+    comparisons = {}
+    for name, fault_types in FAULT_COMPARISONS:
+        rows = [
+            (fault_type != 0, features)
+            for fault_type, features in annotated_features
+            if fault_type == 0 or fault_type in fault_types
+        ]
+        labels = [is_fault for is_fault, _ in rows]
+        feature_rows = [features for _, features in rows]
+        comparisons[name] = (labels, feature_rows, len(set(labels)) == 2)
+
     for feature_name in FEATURE_NAMES:
-        isfault = []
-        feature_values = []
-        for annoid_str in feature_json.keys():
-            annoid = int(annoid_str)
-            if annoid in fault_aids:
-                isfault.append(True)
-            else:
-                isfault.append(False)
-            feature_values.append(feature_json[annoid_str][feature_name]) 
-        has_both_classes = len(set(isfault)) == 2
-        if has_both_classes is False:
-            raise Exception("必须是二类诊断问题")
-        res = spearmanr(feature_values, isfault)
-        auc = roc_auc_score(isfault, feature_values) if has_both_classes else float("nan")
-        print(
-            f"feature_name:{feature_name}|stat:{res.statistic:.4f}|pvalue:{res.pvalue:.4f}"
-            f"|roc_auc:{auc:.6f}"
-        )
+        output = [f"feature_name:{feature_name}"]
+        for name, (labels, feature_rows, has_both_classes) in comparisons.items():
+            auc = float("nan")
+            if has_both_classes:
+                values = [features[feature_name] for features in feature_rows]
+                auc = roc_auc_score(labels, values)
+            output.append(f"{name}:{auc:.3f}")
+        print("|".join(output))
+
 
 def main():
     anno_level_feature_importance()
-    pass
-
 
 if __name__ == "__main__":
 
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])
 
-    dataset_name = "voc"
-    model_name = "yolov7"
+    dataset_name = "voc" # voc|kitti|visdrone
+    model_name = "yolov7" # yolov7|rtdetr|frcnn
     fault_ratio = 0.1
     repeat_id = 1
+
 
 
     anno_process_features_json_path = (
