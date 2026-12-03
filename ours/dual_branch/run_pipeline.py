@@ -119,7 +119,7 @@ if __name__ == "__main__":
     }
 
     dataset_names = ["voc", "kitti", "visdrone"]
-    model_names = ["yolov7", "rtdetr"] # ["yolov7", "rtdetr", "frcnn"]
+    model_names = ["frcnn"] # ["yolov7", "rtdetr", "frcnn"]
     fault_ratio = 0.1
     repeat_ids = list(range(2, 11))
 
