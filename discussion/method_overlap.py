@@ -76,7 +76,7 @@ def look_overlap_unique(tp_data:dict):
 def main():
     cut_off = 0.4
     datactive_rank = get_rank_by_method("datactive",cut_off=cut_off)
-    model_name = "rtdetr"
+    model_name = "frcnn" # yolov7|rtdetr|frcnn
     ours_rank = get_rank_by_method("ours",model_name,cut_off=cut_off)
     objectlab_rank = get_rank_by_method("objectlab",model_name,cut_off=cut_off)
     deepgini_rank = get_rank_by_method("deepgini",model_name,cut_off=cut_off)
@@ -126,7 +126,7 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])
 
-    dataset_name = "voc" # voc|kitti|visdrone
+    dataset_name = "visdrone" # voc|kitti|visdrone
     fault_ratio = 0.1
     repeat_id = 1
     
