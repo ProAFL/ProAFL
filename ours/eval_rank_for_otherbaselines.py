@@ -10,7 +10,7 @@ from helper.data_organization_tools import (
     get_all_explicit_fault_annoids,
     get_all_miss_error_img_name_set,
 )
-from ours.rank.analyse.common import (
+from ours.rank_eval_utils import (
     calc_fpr_fnr_f1,
     calc_top1,
     compute_apfd,
@@ -70,6 +70,7 @@ if __name__ == "__main__":
     method_name_list = ["objectlab","deepgini","entropy","margin","loss"]
     dataset_name_list = ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
+    repeat_ids = list(range(1,11))
     indicator_dic = {}
     for method in method_name_list:
         indicator_dic[method] = {}
@@ -77,12 +78,14 @@ if __name__ == "__main__":
             annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
             indicator_dic[method][dataset_name] = {}
             for model_name in model_name_list:
-                rank_dir = data_root / f"rank/{method}/{dataset_name}/{model_name}/0.1/repeat_1"
-                rank_path = rank_dir / "rank.joblib"
-                rank_hot_path = rank_dir / "rank_hot.png"
-                indicator = main()
-                indicator_dic[method][dataset_name][model_name] = indicator
-
+                indicator_dic[method][dataset_name][model_name] = {}
+                for repeat_id in repeat_ids:
+                    rank_dir = data_root / f"rank/{method}/{dataset_name}/{model_name}/{fault_ratio}/repeat_{repeat_id}"
+                    rank_path = rank_dir / "rank.joblib"
+                    rank_hot_path = rank_dir / "rank_hot.png"
+                    indicator = main()
+                    indicator_dic[method][dataset_name][model_name][repeat_id] = indicator
+                    print(f"{method}|{dataset_name}|{model_name}|{repeat_id}完成")
     save_path = data_root / "indicator_res" / "others.json"
     with open(save_path, "w", encoding="utf-8") as f:
         json.dump(indicator_dic, f, separators=(",", ":"))

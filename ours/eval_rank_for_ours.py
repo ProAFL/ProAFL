@@ -9,7 +9,7 @@ from helper.data_organization_tools import (
     get_all_explicit_fault_annoids,
     get_all_miss_error_img_name_set,
 )
-from ours.rank.analyse.common import (
+from ours.rank_eval_utils import (
     calc_fpr_fnr_f1,
     calc_top1,
     compute_apfd,
@@ -92,9 +92,9 @@ if __name__ == "__main__":
     data_root = Path(config["exp_data_dir"])
     fault_ratio = 0.1
     cutoff = 0.4
-    dataset_name_list = ["voc","kitti","visdrone"]
+    dataset_name_list = ["voc","kitti"] # ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
-    repeat_ids = list(range(2,11))
+    repeat_ids = list(range(1,11))
 
     indicator_dic = {}
     for dataset_name in dataset_name_list:
@@ -108,6 +108,7 @@ if __name__ == "__main__":
                 rank_hot_path = rank_dir / "rank_hot.png"
                 indicator = main()
                 indicator_dic[dataset_name][model_name][repeat_id] = indicator
+                print(f"{dataset_name}|{model_name}|{repeat_id}评估完成")
     
     save_path = data_root / "indicator_res" / "ours.json"
     with open(save_path, "w", encoding="utf-8") as f:

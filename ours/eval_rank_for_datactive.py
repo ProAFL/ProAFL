@@ -10,15 +10,13 @@ from helper.data_organization_tools import (
     get_all_explicit_fault_annoids,
     get_all_miss_error_img_name_set,
 )
-from ours.rank.analyse.common import (
+from ours.rank_eval_utils import (
     calc_fpr_fnr_f1,
     calc_top1,
     compute_apfd,
     calc_exam,
     draw_rank_hot,
 )
-
-
 
 
 def main():
@@ -69,18 +67,19 @@ if __name__ == "__main__":
     data_root = Path(config["exp_data_dir"])
     dataset_name_list = ["voc","kitti","visdrone"]
     fault_ratio = 0.1
-    repeat_ids = list(range(2,11))
+    repeat_ids = list(range(1,11))
     cutoff = 0.4
     indicator_dic = {}
     for dataset_name in dataset_name_list:
         indicator_dic[dataset_name] = {}
         annotations_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
-        for repeat_id in range(repeat_ids):
+        for repeat_id in repeat_ids:
             rank_dir = data_root / f"rank/datactive/{dataset_name}/{fault_ratio}/repeat_{repeat_id}"
             rank_path = rank_dir / "converted_rank.joblib"
             rank_hot_path = rank_dir / "rank_hot.png"
             indicator = main()
             indicator_dic[dataset_name][repeat_id] = indicator
+            print(f"{dataset_name}|{repeat_id}完成")
     save_path = data_root / "indicator_res" / "datactive.json"
     with open(save_path, "w", encoding="utf-8") as f:
         json.dump(indicator_dic, f, separators=(",", ":"))
