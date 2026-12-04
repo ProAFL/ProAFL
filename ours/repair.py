@@ -278,8 +278,8 @@ def repair_kit_strict_cost(converted_rank:list, anno_correct_json:dict, anno_err
 def main():
     start_time = time.time()
     # load rank
-    if METHOD == "ours":
-        with open(RANK_PATH, encoding="utf-8") as file:
+    if method == "ours":
+        with open(rank_path, encoding="utf-8") as file:
             ranking = json.load(file)["all_ranking"]
         ranked_items = []
         for item in ranking:
@@ -290,18 +290,18 @@ def main():
             else:
                 raise ValueError(f"Unsupported item_type: {item['item_type']}")
     else:
-        ranked_items = joblib.load(RANK_PATH)
+        ranked_items = joblib.load(rank_path)
 
-    anno_fault_with_miss_json = read_json(ANNOTATIONS_WITHMISS_PATH)
-    anno_fault_json = read_json(ANNOTATIONS_FAULT_PATH)
-    anno_correct_json = read_json(ANNOTATIONS_CORRECT_PATH)
+    anno_fault_with_miss_json = read_json(annotations_withmiss_path)
+    anno_fault_json = read_json(annotations_fault_path)
+    anno_correct_json = read_json(annotations_correct_path)
 
     
     # budget = int(CUTOFF * (len(anno_fault_json["images"]) +
     #                        len(anno_fault_json["annotations"])))
     # budget = int(len(ranked_items) * CUTOFF)
 
-    budget = int(len(anno_correct_json["annotations"])*FAULT_RATIO*4)
+    budget = int(len(anno_correct_json["annotations"])*fault_ratio*4)
     cost = budget
     anno_json = deepcopy(anno_fault_json) # copy一份故障标注文件，以防修改原始文件
     correct_imgname_to_annoids = get_img_name_to_ann_ids(anno_correct_json)
@@ -372,16 +372,16 @@ def main():
                                    anno_fault_json)
     pprint.pprint(count_info, indent=4, sort_dicts=False)
     anno_json = repair_anno_json(anno_json, repair_info)
-    SAVE_DIR.mkdir(parents=True, exist_ok=True)
-    save_path = SAVE_DIR / "annotations.coco_repair.json"
+    save_dir.mkdir(parents=True, exist_ok=True)
+    save_path = save_dir / "annotations.coco_repair.json"
     with open(save_path, "w", encoding="utf-8") as file:
         json.dump(anno_json, file, ensure_ascii=False)
     print(f"cost:{budget}, spent cost:{budget - cost}, remain cost:{cost}")
     print(f"repaired anno json saved at: {save_path}")
 
-    if MODEL_NAME in ["yolov7","rtdetr"]:
+    if model_name in ["yolov7","rtdetr"]:
         coco_anno_json_path = save_path
-        yolo_output_dir = SAVE_DIR/"yolo_format"
+        yolo_output_dir = save_dir/"yolo_format"
         os.makedirs(yolo_output_dir,exist_ok=True)
         coco2yolo(coco_anno_json_path,yolo_output_dir,"train")
 
@@ -394,17 +394,52 @@ def main():
     now_timestr = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     print(f"完成时刻: {now_timestr}")
 
+def get_rank_path():
+    if method == "ours":
+        # 排序结果路径
+        rank_path = data_root /"dual_branch"/f"process_features/{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}/merged_rank.json"
+    elif method == "datactive":
+        rank_path = data_root / f"rank/datactive/{dataset_name}/{fault_ratio}/repeat_{repeat_id}"/"converted_rank.joblib"
+    elif method in ["objectlab","deepgini","entropy","margin","loss"]:
+        rank_path = data_root / f"rank/{method}/{dataset_name}/{model_name}/{fault_ratio}/repeat_{repeat_id}"/"rank.joblib"
+    return rank_path
 
 if __name__ == "__main__":
-    PID = os.getpid()
-    print("PID:",PID)
+    print("PID:",os.getpid())
     config = read_yaml("config.yaml")
-    DATA_ROOT = Path(config['exp_data_dir'])
-    METHOD = "loss" # ours|datactive|objectlab|deepgini|entropy|margin|loss
-    DATASET_NAME = "visdrone" # voc|kitti|visdrone
-    MODEL_NAME = "frcnn" # yolov7|rtdetr|frcnn, 对于METHOD==datactive时，这个参数是无效的
-    FAULT_RATIO = 0.1
-    REPEAT_ID = 1
+    data_root = Path(config['exp_data_dir'])
+    method_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    dataset_name_list = ["voc","kitti","visdrone"]
+    model_name_list = ["yolov7","rtdetr","frcnn"]
+    repeat_ids = list(range(2,11))
+    
+    fault_ratio = 0.1
+    repeat_id = 1
+
+    for method in method_list:
+        for dataset_name in dataset_name_list:
+            # 故障（含有miss fault）标注文件
+            annotations_withmiss_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
+            # 故障（不含有miss fault）标注文件
+            annotations_fault_path = data_root / f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
+            # 正确标注文件
+            annotations_correct_path = data_root / f"datasets/{dataset_name}-coco/train/_annotations.coco_correct.json"
+            if method == "datactive":
+                for repeat_id in repeat_ids:
+                    rank_path = get_rank_path()
+                    save_dir = data_root/f"repair/{method}/{dataset_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+                    os.makedirs(save_dir,exist_ok=True)
+                    main()
+                    print(f"{method}|{dataset_name}|{repeat_id}|修复标签完成")
+            else:
+                for model_name in model_name_list:
+                    for repeat_id in repeat_ids:
+                        rank_path = get_rank_path()
+                        save_dir = data_root/f"repair/{method}/{dataset_name}/{model_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
+                        os.makedirs(save_dir,exist_ok=True)
+                        main()
+                        print(f"{method}|{dataset_name}|{model_name}|{repeat_id}|修复标签完成")
+
     '''
     ("voc", "yolov7"): 1791094449,
     ("kitti", "yolov7"): 1792056154,
@@ -416,26 +451,5 @@ if __name__ == "__main__":
     ("kitti", "frcnn"): 1792642708,
     ("visdrone", "frcnn"): 1792917048, # 1792748834,1792917048(500per), 1792933936
     ("visdrone", "fcos"):1793025492 
-    EXPID = 1791968956
+    expid = 1791968956
     '''
-    if METHOD == "ours":
-        # 排序结果路径
-        RANK_PATH = DATA_ROOT /"dual_branch"/f"process_features/{DATASET_NAME}/{MODEL_NAME}/{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}/merged_rank.json"
-    elif METHOD == "datactive":
-        RANK_PATH = DATA_ROOT / f"rank/datactive/{DATASET_NAME}/{FAULT_RATIO}/repeat_{REPEAT_ID}"/"converted_rank.joblib"
-    elif METHOD in ["objectlab","deepgini","entropy","margin","loss"]:
-        RANK_PATH = DATA_ROOT / f"rank/{METHOD}/{DATASET_NAME}/{MODEL_NAME}/{FAULT_RATIO}/repeat_{REPEAT_ID}"/"rank.joblib"
-    # 故障（含有miss fault）标注文件
-    ANNOTATIONS_WITHMISS_PATH = DATA_ROOT / f"fault_inject/{FAULT_RATIO}/{DATASET_NAME}/coco_format/annotations_with_miss.json"
-    # 故障（不含有miss fault）标注文件
-    ANNOTATIONS_FAULT_PATH = DATA_ROOT / f"fault_inject/{FAULT_RATIO}/{DATASET_NAME}/coco_format/annotations_no_miss.json"
-    # 正确标注文件
-    ANNOTATIONS_CORRECT_PATH = DATA_ROOT / f"datasets/{DATASET_NAME}-coco/train/_annotations.coco_correct.json"
-    if METHOD == "datactive":
-        SAVE_DIR = DATA_ROOT/f"repair/{METHOD}/{DATASET_NAME}/{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}"
-    else:
-        # SAVE_DIR = DATA_ROOT/f"repair/{METHOD}/{DATASET_NAME}/{MODEL_NAME}/{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}_{EXPID}"
-        SAVE_DIR = DATA_ROOT/f"repair/{METHOD}/{DATASET_NAME}/{MODEL_NAME}/{FAULT_RATIO}_repeat/repeat_{REPEAT_ID}"
-    os.makedirs(SAVE_DIR,exist_ok=True)
-    main()
-                                       
