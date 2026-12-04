@@ -92,7 +92,7 @@ if __name__ == "__main__":
     data_root = Path(config["exp_data_dir"])
     fault_ratio = 0.1
     cutoff = 0.4
-    dataset_name_list = ["voc","kitti"] # ["voc","kitti","visdrone"]
+    dataset_name_list = ["voc","kitti","visdrone"] # ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
     repeat_ids = list(range(1,11))
 

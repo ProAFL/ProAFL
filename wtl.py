@@ -1,7 +1,7 @@
 from scipy import stats
 from cliffs_delta import cliffs_delta
 
-def wtl(our_data_list,baseline_data_list,sign=1):
+def calcu_wtl(our_data_list,baseline_data_list,sign=1):
     # data list 是正向指标
     p_value = stats.wilcoxon(our_data_list, baseline_data_list).pvalue
     sorted_our_data_list = sorted(our_data_list)
@@ -31,4 +31,4 @@ def wtl(our_data_list,baseline_data_list,sign=1):
 if __name__ == "__main__":
     our_data_list = [0.773,0.685,0.683,0.686,0.686,0.686,0.685,0.682,0.685,0.686]
     datactive_list = [0.674,0.668,0.572,0.64,0.639,0.638,0.645,0.646,0.645,0.641]
-    print(wtl(our_data_list,datactive_list,1))
+    print(calcu_wtl(our_data_list,datactive_list,1))

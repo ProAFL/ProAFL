@@ -7,6 +7,7 @@ anno 使用定位、类别质量的几何平均；image 使用漏标质量，混
 """
 
 import math
+import time
 from pathlib import Path
 
 import joblib
@@ -148,6 +149,13 @@ def build_ranking(annotation_path, prediction_path, *, low_conf_threshold=defaul
     return [item for item, _ in sorted(rows, key=lambda row: row[1])]
 
 
+def get_cost_time(cost_timetamp)->str:
+    hours = int(cost_timetamp // 3600)                   
+    minutes = int((cost_timetamp % 3600) // 60)                     
+    seconds = cost_timetamp % 60                               
+    return f"{hours:02d}:{minutes:02d}:{seconds:02.0f}"
+
+
 def main():
     rank = build_ranking(
         annotations_path, predictions_path, low_conf_threshold=low_conf_threshold,
@@ -157,6 +165,8 @@ def main():
     joblib.dump(rank, output_path)
     print(f"预测文件：{predictions_path}")
     print(f"已保存 {len(rank)} 个排名条目：{output_path}")
+
+
 
 if __name__ == "__main__":
     # 切换实验时修改这里；路径随这些配置自动生成，也可以直接修改下方路径。
@@ -175,6 +185,7 @@ if __name__ == "__main__":
                     f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
                 )
         for model_name in model_name_list:
+            model_start_time =  time.time()
             for repeat_id in repeat_ids:
                 predictions_dir = data_root / (
                     f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
@@ -185,6 +196,7 @@ if __name__ == "__main__":
                     f"rank/objectlab/{dataset_name}/{model_name}/"
                     f"{fault_ratio}/repeat_{repeat_id}/rank.joblib"
                 )
-                print(f"{dataset_name}|{model_name}|{repeat_id}|开始")
                 main()
-                print(f"{dataset_name}|{model_name}|{repeat_id}|结束")
+                print(f"{dataset_name}|{model_name}|{repeat_id}|完成")
+            avg_cost_time = get_cost_time((time.time() - model_start_time)/len(repeat_ids))
+            print(f"{dataset_name}|{model_name}|{len(repeat_ids)}次重复实验，每次平均耗时{avg_cost_time}")

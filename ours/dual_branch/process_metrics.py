@@ -31,6 +31,10 @@ def load_annotations(path):
         if annotation_id in metrics:
             raise ValueError(f"重复标注 ID：{annotation_id}")
         x, y, width, height = annotation["bbox"]
+        if width <= 0:
+            width += 1
+        if height <= 0:
+            height += 1
         category = annotation["category_id"]
         if width <= 0 or height <= 0 or type(category) is not int or category < 0:
             raise ValueError(f"标注框或类别不合法：{annotation_id}")

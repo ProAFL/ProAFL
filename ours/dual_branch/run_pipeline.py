@@ -119,9 +119,9 @@ if __name__ == "__main__":
     }
 
     dataset_names = ["voc", "kitti", "visdrone"]
-    model_names = ["frcnn"] # ["yolov7", "rtdetr", "frcnn"]
-    fault_ratio = 0.1
-    repeat_ids = list(range(2, 11))
+    model_names = ["yolov7"] # ["yolov7", "rtdetr", "frcnn"]
+    fault_ratio = 0.01
+    repeat_ids = list(range(1, 2))
 
     completed = failed = 0
     for dataset_name in dataset_names:

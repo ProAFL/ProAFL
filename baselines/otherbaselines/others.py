@@ -8,7 +8,7 @@
 import math
 from pathlib import Path
 from sys import float_info
-
+import time
 import joblib
 
 from ours.dual_branch.process_metrics import choose_prediction, load_annotations
@@ -53,7 +53,7 @@ def caclu_rank_score(baseline_name, probs, category, prediction_box, annotation_
 
 def collect_image_scores(by_image, image_info, prediction_data):
     """直接复用 ObjectLab 的阈值、相似度和漏标分公式，包括全数据集 sim*。"""
-    from otherbaselines import objectLab
+    from baselines.otherbaselines import objectLab
 
     predictions_by_image = {}
     min_similarity = 1.0
@@ -174,6 +174,11 @@ def main():
     joblib.dump(rank, output_path)
     print(f"{baseline_name}：已保存 {len(rank)} 个排名条目：{output_path}")
 
+def get_cost_time(cost_timetamp)->str:
+    hours = int(cost_timetamp // 3600)                   
+    minutes = int((cost_timetamp % 3600) // 60)                     
+    seconds = cost_timetamp % 60                               
+    return f"{hours:02d}:{minutes:02d}:{seconds:02.0f}"
 
 if __name__ == "__main__":
     data_root = Path(read_yaml("config.yaml")["exp_data_dir"])
@@ -191,12 +196,14 @@ if __name__ == "__main__":
                 f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_no_miss.json"
             )
             for model_name in model_name_list:
+                model_start_time = time.time()
                 for repeat_id in repeat_ids:
                     predictions_path = data_root / (
                         f"collection_process_info/{dataset_name}/{model_name}/collected_predict_boxes/"
                         f"inject_{fault_ratio}_repeat/repeat_{repeat_id}/epoch_{epoch}_predicted_bboxs.json"
                     )
                     output_root = data_root / "rank"
-                    print(f"{baseline_name}|{dataset_name}|{model_name}|{repeat_id}|开始")
                     main()
-                    print(f"{baseline_name}|{dataset_name}|{model_name}|{repeat_id}|结束")
+                    print(f"{baseline_name}|{dataset_name}|{model_name}|{repeat_id}|完成")
+                avg_cost_time = get_cost_time((time.time() - model_start_time)/len(repeat_ids))
+                print(f"{baseline_name}|{dataset_name}|{model_name}|{len(repeat_ids)}次重复实验，每次平均耗时{avg_cost_time}")
