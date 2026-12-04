@@ -31,6 +31,10 @@ def load_visible_annotations(path):
         raise ValueError("图片集合不能为空，图片 ID 和文件名必须唯一")
     for annotation in data["annotations"]:
         x, y, width, height = annotation["bbox"]
+        if width <= 0:
+            width += 1
+        if height <= 0:
+            height += 1
         box = validate_box([x, y, x + width, y + height], f"anno {annotation['id']}")
         images[names[annotation["image_id"]]]["annotation_boxes"].append(box)
     return images

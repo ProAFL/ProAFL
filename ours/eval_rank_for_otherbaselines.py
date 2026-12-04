@@ -85,7 +85,7 @@ if __name__ == "__main__":
                     rank_hot_path = rank_dir / "rank_hot.png"
                     indicator = main()
                     indicator_dic[method][dataset_name][model_name][repeat_id] = indicator
-                    print(f"{method}|{dataset_name}|{model_name}|{repeat_id}完成")
+                    print(f"{method}|{dataset_name}|{model_name}|{repeat_id}|完成")
     save_path = data_root / "indicator_res" / "others.json"
     with open(save_path, "w", encoding="utf-8") as f:
         json.dump(indicator_dic, f, separators=(",", ":"))
