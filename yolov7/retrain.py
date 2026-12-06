@@ -554,27 +554,9 @@ def label_replace(dataset_name,train_labels_dir,val_labels_dir):
             print(f"标签缓存不存在，无需删除")
 
 
-if __name__ == '__main__':
-    print("PID:",os.getpid())
-    exp_data_root = "/data/mml/data_debugging_data/ProAFL_data"
-    dataset_name = "voc" # voc|kitti|visdrone
-    is_save_each_epoch = False # 是否每个epoch的checkpoint都保存
-    inject_ratio = 0.1 # 0.01,0.05,0.1,0.15
-    repeat_id = 1
-    label_flag = "ours" # ours|datactive|objectlab|deepgini|entropy|margin|loss
-    batch_size = 128 # 128
-    workers = 16 # 16
-    gpu_id = 1
-    valid_label_flags = ("ours", "datactive", "objectlab", "deepgini", "entropy", "margin", "loss")
-    if label_flag not in valid_label_flags:
-        raise ValueError(f"不支持的 label_flag: {label_flag}，可选值: {valid_label_flags}")
 
-    # 固定从故障训练 checkpoint 恢复，继续训练至总计 resume_end_epoch 轮。
-    resume_pt_file = os.path.join(exp_data_root, "models", dataset_name, "yolov7", "fault_train",
-                                 str(inject_ratio), f"repeat_{repeat_id}", "weights", "last.pt")
-    resume_end_epoch = 75
-
-    # 设置label文件夹
+def get_tran_val_label_dir():
+        # 设置label文件夹
     if label_flag == "ours":
         train_labels_dir = f"{exp_data_root}/repair/ours/{dataset_name}/yolov7/{inject_ratio}_repeat/repeat_{repeat_id}/yolo_format/labels_train"
         val_labels_dir = f"{exp_data_root}/repair/ours/{dataset_name}/yolov7/{inject_ratio}_repeat/repeat_{repeat_id}/yolo_format/labels_val"
@@ -584,189 +566,223 @@ if __name__ == '__main__':
     elif label_flag in ["objectlab","deepgini","entropy","margin","loss"]:
         train_labels_dir = f"{exp_data_root}/repair/{label_flag}/{dataset_name}/yolov7/{inject_ratio}_repeat/repeat_{repeat_id}/yolo_format/labels_train" 
         val_labels_dir = f"{exp_data_root}/repair/{label_flag}/{dataset_name}/yolov7/{inject_ratio}_repeat/repeat_{repeat_id}/yolo_format/labels_val" 
+    return train_labels_dir, val_labels_dir
+
+def get_cost_time(cost_timetamp)->str:
+    hours = int(cost_timetamp // 3600)                   
+    minutes = int((cost_timetamp % 3600) // 60)                     
+    seconds = cost_timetamp % 60                               
+    return f"{hours:02d}h:{minutes:02d}m:{seconds:02.0f}s"
+
+if __name__ == '__main__':
+    print("PID:",os.getpid())
+    exp_data_root = "/data/mml/data_debugging_data/ProAFL_data"
+    dataset_name = "voc" # voc|kitti|visdrone
+    is_save_each_epoch = False # 是否每个epoch的checkpoint都保存
+    inject_ratio = 0.1 # 0.01,0.05,0.1,0.15
+    batch_size = 128 # 128
+    workers = 16 # 16
+    gpu_id = 1
+    resume_end_epoch = 75
+
     
-    # 修复标签续训结果单独保存。
-    model_save_dir = f"{exp_data_root}/retrained_models/{label_flag}/{dataset_name}/yolov7/{inject_ratio}/repeat_{repeat_id}"
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--weights', type=str, default='yolov7.pt', help='initial weights path')
-    parser.add_argument('--cfg', type=str, default='cfg/training/yolov7.yaml', help='model.yaml path')
-    parser.add_argument('--data', type=str, default=f'data/{dataset_name}.yaml', help='data.yaml path')
-    parser.add_argument('--hyp', type=str, default='data/hyp.scratch.p5.yaml', help='hyperparameters path')
-    parser.add_argument('--epochs', type=int, default=50)
-    parser.add_argument('--batch-size', type=int, default=batch_size, help='total batch size for all GPUs')
-    parser.add_argument('--img-size', nargs='+', type=int, default=[640, 640], help='[train, test] image sizes')
-    parser.add_argument('--rect', action='store_true', help='rectangular training')
-    parser.add_argument('--resume', nargs='?', const=True, default=False, help='resume most recent training')
-    parser.add_argument('--nosave', action='store_true', help='only save final checkpoint')
-    parser.add_argument('--notest', action='store_true', help='only test final epoch')
-    parser.add_argument('--noautoanchor', action='store_true', help='disable autoanchor check')
-    parser.add_argument('--evolve', action='store_true', help='evolve hyperparameters')
-    parser.add_argument('--bucket', type=str, default='', help='gsutil bucket')
-    parser.add_argument('--cache-images', action='store_true', help='cache images for faster training')
-    parser.add_argument('--image-weights', action='store_true', help='use weighted image selection for training')
-    parser.add_argument('--device', default=f'{gpu_id}', help='cuda device, i.e. 0 or 0,1,2,3 or cpu') # '0','0,1'
-    parser.add_argument('--multi-scale', action='store_true', help='vary img-size +/- 50%')
-    parser.add_argument('--single-cls', action='store_true', help='train multi-class data as single-class')
-    parser.add_argument('--adam', action='store_true', help='use torch.optim.Adam() optimizer')
-    parser.add_argument('--sync-bn', action='store_true', help='use SyncBatchNorm, only available in DDP mode')
-    parser.add_argument('--local_rank', type=int, default=-1, help='DDP parameter, do not modify')
-    parser.add_argument('--workers', type=int, default=workers, help='maximum number of dataloader workers')
-    parser.add_argument('--project', default='runs/train', help='save to project/name')
-    parser.add_argument('--entity', default=None, help='W&B entity')
-    parser.add_argument('--name', default='exp', help='save to project/name')
-    parser.add_argument('--exist-ok', action='store_true', help='existing project/name ok, do not increment')
-    parser.add_argument('--quad', action='store_true', help='quad dataloader')
-    parser.add_argument('--linear-lr', action='store_true', help='linear LR')
-    parser.add_argument('--label-smoothing', type=float, default=0.0, help='Label smoothing epsilon')
-    parser.add_argument('--upload_dataset', action='store_true', help='Upload dataset as W&B artifact table')
-    parser.add_argument('--bbox_interval', type=int, default=-1, help='Set bounding-box image logging interval for W&B')
-    parser.add_argument('--save_period', type=int, default=-1, help='Log model after every "save_period" epoch')
-    parser.add_argument('--artifact_alias', type=str, default="latest", help='version of dataset artifact to be used')
-    parser.add_argument('--freeze', nargs='+', type=int, default=[0], help='Freeze layers: backbone of yolov7=50, first3=0 1 2')
-    parser.add_argument('--v5-metric', action='store_true', help='assume maximum recall as 1.0 in AP calculation')
-
-    opt = parser.parse_args()
-    if not os.path.isfile(resume_pt_file):
-        parser.error(f'Fault checkpoint does not exist: {resume_pt_file}')
-    opt.resume = resume_pt_file
-    opt.epochs = resume_end_epoch
-
-    # 参数检查后再置换标签，--help 或错误参数不会改动数据。
-    label_replace(dataset_name, train_labels_dir, val_labels_dir)
-    os.makedirs(model_save_dir, exist_ok=True)
+    dataset_name_list = ["voc","kitti","visdrone"]
+    label_flag_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     
-                       
-    opt.world_size = int(os.environ['WORLD_SIZE']) if 'WORLD_SIZE' in os.environ else 1
-                                                                                    
-    opt.global_rank = int(os.environ['RANK']) if 'RANK' in os.environ else -1
-    set_logging(opt.global_rank)
+    repeat_ids = list(range(2,11))
+    
+    
 
-    wandb_run = check_wandb_resume(opt)                                      
-    if opt.resume and not wandb_run:                             
-        ckpt = opt.resume if isinstance(opt.resume, str) else get_latest_run()                                 
-        assert os.path.isfile(ckpt), 'ERROR: --resume checkpoint does not exist'
-        apriori = opt.global_rank, opt.local_rank
-        opt.cfg, opt.weights, opt.resume, opt.global_rank, opt.local_rank = '', ckpt, True, *apriori             
-        opt.save_dir = model_save_dir                             
-        logger.info('Resuming training from %s' % ckpt)
-    else:                                                                                  
-        opt.data, opt.cfg, opt.hyp = check_file(opt.data), check_file(opt.cfg), check_file(opt.hyp)               
-        assert len(opt.cfg) or len(opt.weights), 'either --cfg or --weights must be specified'
-        opt.img_size.extend([opt.img_size[-1]] * (2 - len(opt.img_size)))                                   
-        opt.name = 'evolve' if opt.evolve else opt.name
-        opt.save_dir = model_save_dir
-
-              
-    opt.total_batch_size = opt.batch_size
-    device = select_device(opt.device, batch_size=opt.batch_size)
-    if opt.local_rank != -1:
-        assert torch.cuda.device_count() > opt.local_rank
-        torch.cuda.set_device(opt.local_rank)
-        device = torch.device('cuda', opt.local_rank)
-        dist.init_process_group(backend='nccl', init_method='env://')                       
-        assert opt.batch_size % opt.world_size == 0, '--batch-size must be multiple of CUDA device count'
-        opt.batch_size = opt.total_batch_size // opt.world_size
-
-                     
-    with open(opt.hyp) as f:
-        hyp = yaml.load(f, Loader=yaml.SafeLoader)             
-
-           
-    logger.info(opt)
-    if not opt.evolve:
-        tb_writer = None                
-        if opt.global_rank in [-1, 0]:
-            prefix = colorstr('tensorboard: ')
-            logger.info(f"{prefix}Start with 'tensorboard --logdir {opt.project}', view at http://localhost:6006/")
-            tb_writer = SummaryWriter(opt.save_dir)               
-        train(hyp, opt, device, tb_writer)
-
-                                       
-    else:
-                                                                                          
-        meta = {'lr0': (1, 1e-5, 1e-1),                                               
-                'lrf': (1, 0.01, 1.0),                                              
-                'momentum': (0.3, 0.6, 0.98),                           
-                'weight_decay': (1, 0.0, 0.001),                          
-                'warmup_epochs': (1, 0.0, 5.0),                                
-                'warmup_momentum': (1, 0.0, 0.95),                           
-                'warmup_bias_lr': (1, 0.0, 0.2),                          
-                'box': (1, 0.02, 0.2),                 
-                'cls': (1, 0.2, 4.0),                 
-                'cls_pw': (1, 0.5, 2.0),                               
-                'obj': (1, 0.2, 4.0),                                     
-                'obj_pw': (1, 0.5, 2.0),                               
-                'iou_t': (0, 0.1, 0.7),                          
-                'anchor_t': (1, 2.0, 8.0),                             
-                'anchors': (2, 2.0, 10.0),                                         
-                'fl_gamma': (0, 0.0, 2.0),                                                     
-                'hsv_h': (1, 0.0, 0.1),                                         
-                'hsv_s': (1, 0.0, 0.9),                                                
-                'hsv_v': (1, 0.0, 0.9),                                           
-                'degrees': (1, 0.0, 45.0),                            
-                'translate': (1, 0.0, 0.9),                                    
-                'scale': (1, 0.0, 0.9),                          
-                'shear': (1, 0.0, 10.0),                         
-                'perspective': (0, 0.0, 0.001),                                                   
-                'flipud': (1, 0.0, 1.0),                                    
-                'fliplr': (0, 0.0, 1.0),                                       
-                'mosaic': (1, 0.0, 1.0),                             
-                'mixup': (1, 0.0, 1.0),                              
-                'copy_paste': (1, 0.0, 1.0),                                    
-                'paste_in': (1, 0.0, 1.0)}                                      
-        
-        with open(opt.hyp, errors='ignore') as f:
-            hyp = yaml.safe_load(f)                  
-            if 'anchors' not in hyp:                                 
-                hyp['anchors'] = 3
+    for dataset_name in dataset_name_list:
+        for label_flag in label_flag_list:
+            for repeat_id in repeat_ids:
+                start_time = time.time()
+                # 固定从故障训练 checkpoint 恢复，继续训练至总计 resume_end_epoch 轮。
+                resume_pt_file = os.path.join(exp_data_root, "models", dataset_name, "yolov7", "fault_train",
+                                            str(inject_ratio), f"repeat_{repeat_id}", "weights", "last.pt")
                 
-        assert opt.local_rank == -1, 'DDP mode not implemented for --evolve'
-        opt.notest, opt.nosave = True, True                              
-                                                                                       
-        yaml_file = Path(opt.save_dir) / 'hyp_evolved.yaml'                         
-        if opt.bucket:
-            os.system('gsutil cp gs://%s/evolve.txt .' % opt.bucket)                                 
+                train_labels_dir, val_labels_dir = get_tran_val_label_dir()
+                
+                # 修复标签续训结果单独保存。
+                model_save_dir = f"{exp_data_root}/retrained_models/{label_flag}/{dataset_name}/yolov7/{inject_ratio}/repeat_{repeat_id}"
 
-        for _ in range(300):                         
-            if Path('evolve.txt').exists():                                                     
-                                  
-                parent = 'single'                                                   
-                x = np.loadtxt('evolve.txt', ndmin=2)
-                n = min(5, len(x))                                          
-                x = x[np.argsort(-fitness(x))][:n]                   
-                w = fitness(x) - fitness(x).min()           
-                if parent == 'single' or len(x) == 1:
-                                                                         
-                    x = x[random.choices(range(n), weights=w)[0]]                      
-                elif parent == 'weighted':
-                    x = (x * w.reshape(n, 1)).sum(0) / w.sum()                        
+                parser = argparse.ArgumentParser()
+                parser.add_argument('--weights', type=str, default='yolov7.pt', help='initial weights path')
+                parser.add_argument('--cfg', type=str, default='cfg/training/yolov7.yaml', help='model.yaml path')
+                parser.add_argument('--data', type=str, default=f'data/{dataset_name}.yaml', help='data.yaml path')
+                parser.add_argument('--hyp', type=str, default='data/hyp.scratch.p5.yaml', help='hyperparameters path')
+                parser.add_argument('--epochs', type=int, default=50)
+                parser.add_argument('--batch-size', type=int, default=batch_size, help='total batch size for all GPUs')
+                parser.add_argument('--img-size', nargs='+', type=int, default=[640, 640], help='[train, test] image sizes')
+                parser.add_argument('--rect', action='store_true', help='rectangular training')
+                parser.add_argument('--resume', nargs='?', const=True, default=False, help='resume most recent training')
+                parser.add_argument('--nosave', action='store_true', help='only save final checkpoint')
+                parser.add_argument('--notest', action='store_true', help='only test final epoch')
+                parser.add_argument('--noautoanchor', action='store_true', help='disable autoanchor check')
+                parser.add_argument('--evolve', action='store_true', help='evolve hyperparameters')
+                parser.add_argument('--bucket', type=str, default='', help='gsutil bucket')
+                parser.add_argument('--cache-images', action='store_true', help='cache images for faster training')
+                parser.add_argument('--image-weights', action='store_true', help='use weighted image selection for training')
+                parser.add_argument('--device', default=f'{gpu_id}', help='cuda device, i.e. 0 or 0,1,2,3 or cpu') # '0','0,1'
+                parser.add_argument('--multi-scale', action='store_true', help='vary img-size +/- 50%')
+                parser.add_argument('--single-cls', action='store_true', help='train multi-class data as single-class')
+                parser.add_argument('--adam', action='store_true', help='use torch.optim.Adam() optimizer')
+                parser.add_argument('--sync-bn', action='store_true', help='use SyncBatchNorm, only available in DDP mode')
+                parser.add_argument('--local_rank', type=int, default=-1, help='DDP parameter, do not modify')
+                parser.add_argument('--workers', type=int, default=workers, help='maximum number of dataloader workers')
+                parser.add_argument('--project', default='runs/train', help='save to project/name')
+                parser.add_argument('--entity', default=None, help='W&B entity')
+                parser.add_argument('--name', default='exp', help='save to project/name')
+                parser.add_argument('--exist-ok', action='store_true', help='existing project/name ok, do not increment')
+                parser.add_argument('--quad', action='store_true', help='quad dataloader')
+                parser.add_argument('--linear-lr', action='store_true', help='linear LR')
+                parser.add_argument('--label-smoothing', type=float, default=0.0, help='Label smoothing epsilon')
+                parser.add_argument('--upload_dataset', action='store_true', help='Upload dataset as W&B artifact table')
+                parser.add_argument('--bbox_interval', type=int, default=-1, help='Set bounding-box image logging interval for W&B')
+                parser.add_argument('--save_period', type=int, default=-1, help='Log model after every "save_period" epoch')
+                parser.add_argument('--artifact_alias', type=str, default="latest", help='version of dataset artifact to be used')
+                parser.add_argument('--freeze', nargs='+', type=int, default=[0], help='Freeze layers: backbone of yolov7=50, first3=0 1 2')
+                parser.add_argument('--v5-metric', action='store_true', help='assume maximum recall as 1.0 in AP calculation')
+
+                opt = parser.parse_args()
+                if not os.path.isfile(resume_pt_file):
+                    parser.error(f'Fault checkpoint does not exist: {resume_pt_file}')
+                opt.resume = resume_pt_file
+                opt.epochs = resume_end_epoch
+
+                # 参数检查后再置换标签，--help 或错误参数不会改动数据。
+                label_replace(dataset_name, train_labels_dir, val_labels_dir)
+                os.makedirs(model_save_dir, exist_ok=True)
+                
+                                
+                opt.world_size = int(os.environ['WORLD_SIZE']) if 'WORLD_SIZE' in os.environ else 1
+                                                                                                
+                opt.global_rank = int(os.environ['RANK']) if 'RANK' in os.environ else -1
+                set_logging(opt.global_rank)
+
+                wandb_run = check_wandb_resume(opt)                                      
+                if opt.resume and not wandb_run:                             
+                    ckpt = opt.resume if isinstance(opt.resume, str) else get_latest_run()                                 
+                    assert os.path.isfile(ckpt), 'ERROR: --resume checkpoint does not exist'
+                    apriori = opt.global_rank, opt.local_rank
+                    opt.cfg, opt.weights, opt.resume, opt.global_rank, opt.local_rank = '', ckpt, True, *apriori             
+                    opt.save_dir = model_save_dir                             
+                    logger.info('Resuming training from %s' % ckpt)
+                else:                                                                                  
+                    opt.data, opt.cfg, opt.hyp = check_file(opt.data), check_file(opt.cfg), check_file(opt.hyp)               
+                    assert len(opt.cfg) or len(opt.weights), 'either --cfg or --weights must be specified'
+                    opt.img_size.extend([opt.img_size[-1]] * (2 - len(opt.img_size)))                                   
+                    opt.name = 'evolve' if opt.evolve else opt.name
+                    opt.save_dir = model_save_dir
 
                         
-                mp, s = 0.8, 0.2                               
-                npr = np.random
-                npr.seed(int(time.time()))
-                g = np.array([x[0] for x in meta.values()])             
-                ng = len(meta)
-                v = np.ones(ng)
-                while all(v == 1):                                                     
-                    v = (g * (npr.random(ng) < mp) * npr.randn(ng) * npr.random() * s + 1).clip(0.3, 3.0)
-                for i, k in enumerate(hyp.keys()):                            
-                    hyp[k] = float(x[i + 7] * v[i])          
+                opt.total_batch_size = opt.batch_size
+                device = select_device(opt.device, batch_size=opt.batch_size)
+                if opt.local_rank != -1:
+                    assert torch.cuda.device_count() > opt.local_rank
+                    torch.cuda.set_device(opt.local_rank)
+                    device = torch.device('cuda', opt.local_rank)
+                    dist.init_process_group(backend='nccl', init_method='env://')                       
+                    assert opt.batch_size % opt.world_size == 0, '--batch-size must be multiple of CUDA device count'
+                    opt.batch_size = opt.total_batch_size // opt.world_size
 
-                                 
-            for k, v in meta.items():
-                hyp[k] = max(hyp[k], v[1])               
-                hyp[k] = min(hyp[k], v[2])               
-                hyp[k] = round(hyp[k], 5)                      
+                                
+                with open(opt.hyp) as f:
+                    hyp = yaml.load(f, Loader=yaml.SafeLoader)             
 
+                    
+                logger.info(opt)
+                if not opt.evolve:
+                    tb_writer = None                
+                    if opt.global_rank in [-1, 0]:
+                        prefix = colorstr('tensorboard: ')
+                        logger.info(f"{prefix}Start with 'tensorboard --logdir {opt.project}', view at http://localhost:6006/")
+                        tb_writer = SummaryWriter(opt.save_dir)               
+                    train(hyp, opt, device, tb_writer)
+                    print(f"{dataset_name}|{label_flag}|{repeat_id}|重训练完成,耗时:{get_cost_time(time.time() - start_time) }")                 
+                else:                                                                 
+                    meta = {'lr0': (1, 1e-5, 1e-1),                                               
+                            'lrf': (1, 0.01, 1.0),                                              
+                            'momentum': (0.3, 0.6, 0.98),                           
+                            'weight_decay': (1, 0.0, 0.001),                          
+                            'warmup_epochs': (1, 0.0, 5.0),                                
+                            'warmup_momentum': (1, 0.0, 0.95),                           
+                            'warmup_bias_lr': (1, 0.0, 0.2),                          
+                            'box': (1, 0.02, 0.2),                 
+                            'cls': (1, 0.2, 4.0),                 
+                            'cls_pw': (1, 0.5, 2.0),                               
+                            'obj': (1, 0.2, 4.0),                                     
+                            'obj_pw': (1, 0.5, 2.0),                               
+                            'iou_t': (0, 0.1, 0.7),                          
+                            'anchor_t': (1, 2.0, 8.0),                             
+                            'anchors': (2, 2.0, 10.0),                                         
+                            'fl_gamma': (0, 0.0, 2.0),                                                     
+                            'hsv_h': (1, 0.0, 0.1),                                         
+                            'hsv_s': (1, 0.0, 0.9),                                                
+                            'hsv_v': (1, 0.0, 0.9),                                           
+                            'degrees': (1, 0.0, 45.0),                            
+                            'translate': (1, 0.0, 0.9),                                    
+                            'scale': (1, 0.0, 0.9),                          
+                            'shear': (1, 0.0, 10.0),                         
+                            'perspective': (0, 0.0, 0.001),                                                   
+                            'flipud': (1, 0.0, 1.0),                                    
+                            'fliplr': (0, 0.0, 1.0),                                       
+                            'mosaic': (1, 0.0, 1.0),                             
+                            'mixup': (1, 0.0, 1.0),                              
+                            'copy_paste': (1, 0.0, 1.0),                                    
+                            'paste_in': (1, 0.0, 1.0)}                                      
+                    
+                    with open(opt.hyp, errors='ignore') as f:
+                        hyp = yaml.safe_load(f)                  
+                        if 'anchors' not in hyp:                                 
+                            hyp['anchors'] = 3
                             
-            results = train(hyp.copy(), opt, device)
+                    assert opt.local_rank == -1, 'DDP mode not implemented for --evolve'
+                    opt.notest, opt.nosave = True, True                              
+                                                                                                
+                    yaml_file = Path(opt.save_dir) / 'hyp_evolved.yaml'                         
+                    if opt.bucket:
+                        os.system('gsutil cp gs://%s/evolve.txt .' % opt.bucket)                                 
+
+                    for _ in range(300):                         
+                        if Path('evolve.txt').exists():                                                     
+                                            
+                            parent = 'single'                                                   
+                            x = np.loadtxt('evolve.txt', ndmin=2)
+                            n = min(5, len(x))                                          
+                            x = x[np.argsort(-fitness(x))][:n]                   
+                            w = fitness(x) - fitness(x).min()           
+                            if parent == 'single' or len(x) == 1:
+                                                                                    
+                                x = x[random.choices(range(n), weights=w)[0]]                      
+                            elif parent == 'weighted':
+                                x = (x * w.reshape(n, 1)).sum(0) / w.sum()                        
 
                                     
-            print_mutation(hyp.copy(), results, yaml_file, opt.bucket)
+                            mp, s = 0.8, 0.2                               
+                            npr = np.random
+                            npr.seed(int(time.time()))
+                            g = np.array([x[0] for x in meta.values()])             
+                            ng = len(meta)
+                            v = np.ones(ng)
+                            while all(v == 1):                                                     
+                                v = (g * (npr.random(ng) < mp) * npr.randn(ng) * npr.random() * s + 1).clip(0.3, 3.0)
+                            for i, k in enumerate(hyp.keys()):                            
+                                hyp[k] = float(x[i + 7] * v[i])          
 
-                      
-        plot_evolution(yaml_file)
-        print(f'Hyperparameter evolution complete. Best results saved as: {yaml_file}\n'
-              f'Command to train a new model with these hyperparameters: $ python train.py --hyp {yaml_file}')
+                                            
+                        for k, v in meta.items():
+                            hyp[k] = max(hyp[k], v[1])               
+                            hyp[k] = min(hyp[k], v[2])               
+                            hyp[k] = round(hyp[k], 5)                      
+
+                                        
+                        results = train(hyp.copy(), opt, device)
+
+                                                
+                        print_mutation(hyp.copy(), results, yaml_file, opt.bucket)
+
+                                
+                    plot_evolution(yaml_file)
+                    print(f'Hyperparameter evolution complete. Best results saved as: {yaml_file}\n'
+                        f'Command to train a new model with these hyperparameters: $ python train.py --hyp {yaml_file}')

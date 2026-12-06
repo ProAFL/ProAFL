@@ -6,13 +6,7 @@ from ours.small_utils import read_yaml
 import json
 import shutil
 
-config = read_yaml("config.yaml")
-exp_root_dir = Path(config["exp_data_dir"])
-method_name = "objectlab"  # ours|datactive|objectlab|deepgini|entropy|margin|loss
-dataset_name = "voc"  # voc|kitti|visdrone
-model_name = "frcnn" # yolov7|rtdetr|frcnn  当 method_name = "datactive"时无效
-fault_ratio = 0.1
-repeat_id = 1
+
 
 def split_for_yolo():
     if method_name == "ours":
@@ -110,8 +104,26 @@ def split_for_coco():
             print(f"Saved retrain COCO labels to {output_label}")
 
 if __name__ == "__main__":
-    if model_name in ["yolov7", "rtdetr"]:
-        split_for_yolo()
-    else:
-        split_for_coco()
+    config = read_yaml("config.yaml")
+    exp_root_dir = Path(config["exp_data_dir"])
+    fault_ratio = 0.1
+    method_name_list = ["ours","datactive"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    dataset_name_list = ["voc","kitti","visdrone"]
+    model_name_list = ["yolov7","rtdetr","frcnn"]
+    repeat_ids = list(range(2,11))
+    for method_name in method_name_list:
+        for dataset_name in dataset_name_list:
+            if method_name == "datactive":
+                for repeat_id in repeat_ids:
+                    split_for_yolo()
+                    split_for_coco()
+                    print(f"{method_name}|{dataset_name}|{repeat_id}|retrainlabel切分完成")
+            else:
+                for model_name in model_name_list:
+                    for repeat_id in repeat_ids:
+                        if model_name in ["yolov7", "rtdetr"]:
+                            split_for_yolo()
+                        else:
+                            split_for_coco()
+                        print(f"{method_name}|{dataset_name}|{model_name}|{repeat_id}|retrainlabel切分完成")
 

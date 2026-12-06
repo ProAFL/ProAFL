@@ -408,13 +408,12 @@ if __name__ == "__main__":
     print("PID:",os.getpid())
     config = read_yaml("config.yaml")
     data_root = Path(config['exp_data_dir'])
+    fault_ratio = 0.1
     method_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     dataset_name_list = ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
     repeat_ids = list(range(2,11))
     
-    fault_ratio = 0.1
-    repeat_id = 1
 
     for method in method_list:
         for dataset_name in dataset_name_list:

@@ -90,11 +90,11 @@ def main():
 if __name__ == "__main__":
     config = read_yaml("config.yaml")
     data_root = Path(config["exp_data_dir"])
-    fault_ratio = 0.1
-    cutoff = 0.4
+    fault_ratio = 0.15
+    cutoff = fault_ratio * 4
     dataset_name_list = ["voc","kitti","visdrone"] # ["voc","kitti","visdrone"]
-    model_name_list = ["yolov7","rtdetr","frcnn"]
-    repeat_ids = list(range(1,11))
+    model_name_list = ["yolov7"] # ["yolov7","rtdetr","frcnn"]
+    repeat_ids = list(range(1,2))
 
     indicator_dic = {}
     for dataset_name in dataset_name_list:
@@ -108,10 +108,11 @@ if __name__ == "__main__":
                 rank_hot_path = rank_dir / "rank_hot.png"
                 indicator = main()
                 indicator_dic[dataset_name][model_name][repeat_id] = indicator
-                print(f"{dataset_name}|{model_name}|{repeat_id}评估完成")
-    
+                print(f"{dataset_name}|{model_name}|{repeat_id}|评估完成")
+    '''
     save_path = data_root / "indicator_res" / "ours.json"
     with open(save_path, "w", encoding="utf-8") as f:
         json.dump(indicator_dic, f, separators=(",", ":"))
     print(f"结果保存在:{save_path}")
+    '''
         
