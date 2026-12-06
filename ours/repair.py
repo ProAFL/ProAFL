@@ -379,12 +379,12 @@ def main():
     print(f"cost:{budget}, spent cost:{budget - cost}, remain cost:{cost}")
     print(f"repaired anno json saved at: {save_path}")
 
-    if model_name in ["yolov7","rtdetr"]:
+    if method == "datactive" or model_name in ["yolov7","rtdetr"]:
         coco_anno_json_path = save_path
         yolo_output_dir = save_dir/"yolo_format"
         os.makedirs(yolo_output_dir,exist_ok=True)
         coco2yolo(coco_anno_json_path,yolo_output_dir,"train")
-
+    
     end_time = time.time()                   
     elapsed_time = end_time - start_time                                     
     hours = int(elapsed_time // 3600)                   
@@ -409,7 +409,7 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     data_root = Path(config['exp_data_dir'])
     fault_ratio = 0.1
-    method_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    method_list = ["datactive"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     dataset_name_list = ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
     repeat_ids = list(range(2,11))
@@ -427,7 +427,7 @@ if __name__ == "__main__":
                 for repeat_id in repeat_ids:
                     rank_path = get_rank_path()
                     save_dir = data_root/f"repair/{method}/{dataset_name}/{fault_ratio}_repeat/repeat_{repeat_id}"
-                    os.makedirs(save_dir,exist_ok=True)
+                    os.makedirs(save_dir,exist_ok=True)    
                     main()
                     print(f"{method}|{dataset_name}|{repeat_id}|修复标签完成")
             else:

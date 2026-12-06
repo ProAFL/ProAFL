@@ -577,21 +577,17 @@ def get_cost_time(cost_timetamp)->str:
 if __name__ == '__main__':
     print("PID:",os.getpid())
     exp_data_root = "/data/mml/data_debugging_data/ProAFL_data"
-    dataset_name = "voc" # voc|kitti|visdrone
     is_save_each_epoch = False # 是否每个epoch的checkpoint都保存
     inject_ratio = 0.1 # 0.01,0.05,0.1,0.15
     batch_size = 128 # 128
     workers = 16 # 16
-    gpu_id = 1
+    gpu_id = 0
     resume_end_epoch = 75
 
     
     dataset_name_list = ["voc","kitti","visdrone"]
-    label_flag_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
-    
+    label_flag_list = ["ours"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     repeat_ids = list(range(2,11))
-    
-    
 
     for dataset_name in dataset_name_list:
         for label_flag in label_flag_list:
