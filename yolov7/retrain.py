@@ -586,7 +586,7 @@ if __name__ == '__main__':
 
     
     dataset_name_list = ["voc","kitti","visdrone"]
-    label_flag_list = ["ours"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    label_flag_list = ["datactive","objectlab","deepgini","entropy","margin","loss"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     repeat_ids = list(range(2,11))
 
     for dataset_name in dataset_name_list:

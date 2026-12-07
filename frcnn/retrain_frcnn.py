@@ -17,8 +17,7 @@ from engine import evaluate, train_one_epoch
 from small_utils import timestamp_to_hms
 from cutom_module.small_utils import read_yaml
 
-config = read_yaml("config.yaml")
-ROOT_DIR = Path(config["exp_data_dir"])
+
 
 
 def get_transform(train=False):
@@ -32,13 +31,13 @@ def get_transform(train=False):
 
 def get_train_and_val_dataset():
     train_dataset = CocoDetectionDataset(
-        image_dir=str(TRAIN_IMGS_DIR),
-        annotation_path=str(TRAINSET_ANNO_JSON_PATH),
+        image_dir=str(train_imgs_dir),
+        annotation_path=str(trainset_anno_json_path),
         transforms=get_transform(train=True)
     )
     val_dataset = CocoDetectionDataset(
-        image_dir=str(VAL_IMGS_DIR),
-        annotation_path=str(VALSET_ANNO_JSON_PATH),
+        image_dir=str(val_imgs_dir),
+        annotation_path=str(valset_anno_json_path),
         transforms=get_transform(train=False)
     )
     if len(train_dataset) == 0 or len(val_dataset) == 0:
@@ -95,30 +94,30 @@ def collate_fn(batch):
 def train():
     start_time = time.time() # 启动时间
     # 设置SEED
-    random.seed(SEED)
-    np.random.seed(SEED)
-    torch.manual_seed(SEED)
-    torch.cuda.manual_seed_all(SEED)
-    device = torch.device(f"cuda:{GPU_ID}")
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    device = torch.device(f"cuda:{gpu_id}")
 
     train_dataset, val_dataset = get_train_and_val_dataset()
     num_classes = len(train_dataset.coco.getCatIds()) + 1 # 0号被预留给了bgclass,所以对于frcnn模型来说模型分类数量就是实际业务分类数量+1
     # 构建模型与加载checkpoint
-    model = model_load_weight(build_model(num_classes), WEIGHT_PATH)
+    model = model_load_weight(build_model(num_classes), weight_path)
     # 模型放到gpu上
     model.to(device)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True) # `parents=True` ：递归创建路径中所有不存在的中间目录
-    print(f"Retrain checkpoint: {WEIGHT_PATH}")
-    print(f"Device: {device}, epochs: {EPOCHS}, batch size: {BATCH_SIZE}")
+    
+    print(f"Retrain checkpoint: {weight_path}")
+    print(f"Device: {device}, epochs: {epochs}, batch size: {batch_size}")
 
     loader_kwargs = dict(
-        batch_size=BATCH_SIZE,
-        num_workers=NUM_WORKERS,
+        batch_size=batch_size,
+        num_workers=num_workers,
         pin_memory=True, # 将读取的数据放入锁页内存，通常有利于 CPU 到 GPU 的数据传输
         collate_fn=collate_fn, # 指定如何把多个样本整理成一个 batch。目标检测中，不同图片的框数量不同，需要专门的batch整理函数。
-        worker_init_fn=partial(worker_init_fn, seed=SEED)
+        worker_init_fn=partial(worker_init_fn, seed=seed)
     )
-    generator = torch.Generator().manual_seed(SEED) # torch随机数生成器用于打乱训练集的
+    generator = torch.Generator().manual_seed(seed) # torch随机数生成器用于打乱训练集的
     # 训练集加载器（随机打乱）
     train_loader = DataLoader(
         train_dataset, shuffle=True, generator=generator, **loader_kwargs
@@ -126,17 +125,17 @@ def train():
     val_loader = DataLoader(val_dataset, shuffle=False, **loader_kwargs)
     # 参数优化器
     optimizer = torch.optim.SGD(
-        model.parameters(), lr=INIT_LR, momentum=0.9, weight_decay=0.0005
+        model.parameters(), lr=init_lr, momentum=0.9, weight_decay=0.0005
     )
     # 学习率调节器
     lr_scheduler = torch.optim.lr_scheduler.MultiStepLR(
-        optimizer, milestones=[int(EPOCHS * 0.6), int(EPOCHS * 0.8)], gamma=0.1
+        optimizer, milestones=[int(epochs * 0.6), int(epochs * 0.8)], gamma=0.1
     )
 
     best_map50 = float("-inf")
     best_epoch = None
-    for epoch in range(EPOCHS):
-        print(f"\nRetrain epoch {epoch + 1}/{EPOCHS}")
+    for epoch in range(epochs):
+        print(f"\nRetrain epoch {epoch + 1}/{epochs}")
         train_one_epoch(model, optimizer, train_loader, device, epoch, print_freq=25) # 不开启混合精度(没有传入 scaler),print_freq=25表示每过25个batch就会打印。
         lr_scheduler.step()
         # evaluate 会把数据集 target 转成 COCO 格式，保留 category_id + 1 的映射。
@@ -147,53 +146,62 @@ def train():
         print(f"Validation mAP@0.5: {map50:.6f}")
         if map50 > best_map50:
             # 使用固定文件名覆盖，仅保留本次实验验证集上最好的权重。
-            torch.save(model.state_dict(), BEST_WEIGHT_PATH)
+            torch.save(model.state_dict(), best_weight_path)
             best_map50 = map50
             best_epoch = epoch + 1
-            print(f"Best model saved to: {BEST_WEIGHT_PATH}")
+            print(f"Best model saved to: {best_weight_path}")
 
     print(f"Best epoch: {best_epoch}, mAP@0.5: {best_map50:.6f}")
-    print(f"Best model: {BEST_WEIGHT_PATH}")
+    print(f"Best model: {best_weight_path}")
     print(f"Elapsed time: {timestamp_to_hms(time.time() - start_time)}")
 
-
-if __name__ == "__main__":
-    print("PID:", os.getpid()) # 打印pid
-    DATASET_NAME = "visdrone"  # voc|kitti|visdrone
-    METHOD_NAME = "loss" # ours|datactive|objectlab|deepgini|entropy|margin|loss
-    GPU_ID = 7
-    FAULT_RATIO = 0.1
-    REPEAT_ID = 1
-    EPOCH_ID = 49
-    WEIGHT_PATH = (
-        ROOT_DIR / "models" / DATASET_NAME / "frcnn" / "fault_train"
-        / str(FAULT_RATIO) / f"repeat_{REPEAT_ID}" / f"epoch_{EPOCH_ID}.pth"
-    )
-    EPOCHS = 25
-    INIT_LR = 5e-3
-    BATCH_SIZE = 4
-    NUM_WORKERS = 2
-    SEED = 42
-
-    if METHOD_NAME in ["ours", "objectlab", "deepgini", "entropy", "margin", "loss"]:
-        REPAIR_DIR = (
-            ROOT_DIR / "repair" / METHOD_NAME / DATASET_NAME / "frcnn"
-            / f"{FAULT_RATIO}_repeat" / f"repeat_{REPEAT_ID}"
+def  get_repair_dir():
+    if method_name in ["ours", "objectlab", "deepgini", "entropy", "margin", "loss"]:
+                    repair_dir = (
+            root_dir / "repair" / method_name / dataset_name / "frcnn"
+            / f"{fault_ratio}_repeat" / f"repeat_{repeat_id}"
         )
-    elif METHOD_NAME == "datactive":
-        # 按 prompt.txt 的要求，datactive 使用 repair/ours 下不含 frcnn 的目录。
-        REPAIR_DIR = (
-            ROOT_DIR / "repair" / METHOD_NAME / DATASET_NAME
-            / f"{FAULT_RATIO}_repeat" / f"repeat_{REPEAT_ID}"
+    elif method_name == "datactive":
+        # 按 prompt.txt 的要求，datactive 使用 repair/datactive 下不含 frcnn 的目录。
+        repair_dir = (
+            root_dir / "repair" / method_name / dataset_name
+            / f"{fault_ratio}_repeat" / f"repeat_{repeat_id}"
         )
     else:
-        raise ValueError(f"Unsupported method: {METHOD_NAME}")
+        raise ValueError(f"Unsupported method: {method_name}")
+    return repair_dir
 
-    TRAINSET_ANNO_JSON_PATH = REPAIR_DIR / "annotations_train.json"
-    VALSET_ANNO_JSON_PATH = REPAIR_DIR / "annotations_val.json"
-    TRAIN_IMGS_DIR = ROOT_DIR / "datasets" / f"{DATASET_NAME}-coco" / "train"
-    VAL_IMGS_DIR = TRAIN_IMGS_DIR # train和val的图像文件其实在一个目录里面
-    OUTPUT_DIR = ROOT_DIR / "retrained_models" / METHOD_NAME / DATASET_NAME / "frcnn"
-    # 不同故障率和重复实验分别保留一个最佳权重，避免互相覆盖。
-    BEST_WEIGHT_PATH = OUTPUT_DIR / f"best_{FAULT_RATIO}_repeat_{REPEAT_ID}.pth"
-    train()
+if __name__ == "__main__":
+    print("PID:", os.getpid())
+    config = read_yaml("config.yaml")
+    root_dir = Path(config["exp_data_dir"])
+    gpu_id = 1
+    fault_ratio = 0.1
+    epoch_id = 49
+    epochs = 25
+    init_lr = 5e-3
+    batch_size = 16 # 4@210
+    num_workers = 4 # 2@210
+    seed = 42
+
+    dataset_name_list = ["voc","kitti","visdrone"]
+    method_name_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    repeat_ids = list(range(2,11))
+    
+    for dataset_name in dataset_name_list:
+        train_imgs_dir = root_dir / "datasets" / f"{dataset_name}-coco" / "train"
+        val_imgs_dir = train_imgs_dir # train和val的图像文件其实在一个目录里面
+        for method_name in method_name_list:
+            output_dir = root_dir / "retrained_models" / method_name / dataset_name / "frcnn"
+            output_dir.mkdir(parents=True, exist_ok=True) # `parents=True` ：递归创建路径中所有不存在的中间目录
+            for repeat_id in repeat_ids:
+                weight_path = (
+                    root_dir / "models" / dataset_name / "frcnn" / "fault_train"
+                    / str(fault_ratio) / f"repeat_{repeat_id}" / f"epoch_{epoch_id}.pth"
+                )
+                repair_dir = get_repair_dir()
+                trainset_anno_json_path = repair_dir / "annotations_train.json"
+                valset_anno_json_path = repair_dir / "annotations_val.json"
+                # 不同故障率和重复实验分别保留一个最佳权重，避免互相覆盖。
+                best_weight_path = output_dir / f"best_{fault_ratio}_repeat_{repeat_id}.pth"
+                train()

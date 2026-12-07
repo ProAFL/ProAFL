@@ -409,7 +409,7 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     data_root = Path(config['exp_data_dir'])
     fault_ratio = 0.1
-    method_list = ["datactive"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    method_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     dataset_name_list = ["voc","kitti","visdrone"]
     model_name_list = ["yolov7","rtdetr","frcnn"]
     repeat_ids = list(range(2,11))
