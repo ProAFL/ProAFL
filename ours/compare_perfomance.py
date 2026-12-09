@@ -5,9 +5,6 @@ from ours.small_utils import read_json
 from wtl import calcu_wtl
 import numpy as np
 
-
-
-
 def main():
     def get_modelrelated_data(_dict:dict):
         _data = {}

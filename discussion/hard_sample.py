@@ -335,7 +335,7 @@ def main():
     anno_feature_name_list = ["late_conf_deficit", "all_conf_deficit", "first_conf_reach","persistent_class_margin",
     "late_iou_deficit", "all_iou_deficit", "first_iou_reach","persistent_iou_deficit"]
 
-    # draw_box_for_anno(anno_feature_name_list,fp_anno_feature_data,tp_anno_feature_data)
+    draw_box_for_anno(anno_feature_name_list,fp_anno_feature_data,clean_anno_feature_data)
     analyze_fp_feature_effect_foranno(
         anno_feature_name_list, fp_anno_feature_data, tp_anno_feature_data, clean_anno_feature_data,
         anno_feature_json,

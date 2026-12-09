@@ -1,6 +1,7 @@
 '''
 讨论下ours,在3个数据集上不同模型上的overlap情况
 '''
+import argparse
 import json
 from pathlib import Path
 import matplotlib.pyplot as plt
@@ -36,64 +37,42 @@ def box_iou(box_a, box_b):
     area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
     return intersection / (area_a + area_b - intersection)
 
-def main():
+def main(*, per_image=False):
     miss_process_metric_json = read_json(miss_process_metric_json_path)
     missannoid2info = get_miss_anno()
-    mingzhong_dict = {}
-    tack_mingzhong_dict = {}
-    for missannoid,info in missannoid2info.items():
-        mingzhong_flag = False
-        imgname = info["imgname"]
-        tack_mingzhong_dict[imgname] = {}
-        anno  = info["anno"]
-        xmin,ymin,width,height = anno["bbox"]
-        x1,y1,x2,y2 = xmin,ymin,xmin+width,ymin+height
-        box_anno = [x1,y1,x2,y2]
-        tracks = miss_process_metric_json["images"][imgname]["tracks"]
-        last_epoches = 5
-        last_epoch_tracks = []
-        for track in tracks:
-            bbox_list = track["bbox_list"][-last_epoches:]
-            if all(x is None for x in bbox_list):
-                # 这条track 后5个轮次没有bbox
-                continue
-            last_epoch_tracks.append(track)
+    missed_boxes_by_image = {}
+    for info in missannoid2info.values():
+        x, y, width, height = info["anno"]["bbox"]
+        missed_boxes_by_image.setdefault(info["imgname"], []).append([x, y, x + width, y + height])
 
-        for track in last_epoch_tracks:
-            track_id = track["track_id"]
-            tack_mingzhong_dict[imgname][track_id] = False
-            bbox_list = track["bbox_list"][-5:]
-            for bbox in bbox_list:
-                if bbox is None:
-                    continue
-                pbox = bbox
-                iou = box_iou(box_anno,pbox)
-                if iou >= iou_threshold:
-                    mingzhong_flag = True # 如果当前track中存在一个bbox命中了这个missannoid则直接停止遍历track
-                    break
-            if mingzhong_flag is True:
-                tack_mingzhong_dict[imgname][track_id] = True
-                break # 如果当前track已经命中，则不需要遍历后面的track了。
-        mingzhong_dict[missannoid] = mingzhong_flag
-    recall_counter = 0
-    for missannoid,isminghzhong in mingzhong_dict.items():
-        if isminghzhong:
-            recall_counter += 1
-    recall = round(recall_counter / len(mingzhong_dict.keys()),4)
+    matched_anno_count = 0
+    for imgname, missed_boxes in missed_boxes_by_image.items():
+        recent_boxes = [
+            bbox
+            for track in miss_process_metric_json["images"][imgname]["tracks"]
+            for bbox in track["bbox_list"][-5:]
+            if bbox is not None
+        ]
+        image_matched_count = sum(
+            any(box_iou(missed_box, bbox) >= iou_threshold for bbox in recent_boxes)
+            for missed_box in missed_boxes
+        )
+        matched_anno_count += image_matched_count
+        if per_image:
+            image_recall = image_matched_count / len(missed_boxes)
+            print(f"image:{imgname},iou_threshold:{iou_threshold},"
+                  f"recalled_missfaults:{image_matched_count}/{len(missed_boxes)},"
+                  f"recall:{image_recall:.3f}")
 
-    precision_count = 0
-    track_count =0 
-    for imgname in tack_mingzhong_dict.keys():
-        for trackid,ismingzhong in tack_mingzhong_dict[imgname].items():
-            track_count += 1
-            if ismingzhong:
-                precision_count += 1
-
-    precision = round((precision_count / track_count),4)
-    print(f"iou_threshold:{iou_threshold},recall:{recall},precision:{precision}")
+    recall = round(matched_anno_count / len(missannoid2info), 3) if missannoid2info else 0.0
+    print(f"iou_threshold:{iou_threshold},recall:{recall}")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--per-image", action="store_true", help="输出每张含漏标图片的召回率")
+    args = parser.parse_args()
+
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])
 
@@ -105,5 +84,6 @@ if __name__ == "__main__":
     annotation_withmiss_json_path = root_dir/f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
     miss_process_metric_json_path = root_dir/"dual_branch"/"process_metrics"/dataset_name/model_name/f"{fault_ratio}_repeat"/f"repeat_{repeat_id}"/"miss_process_metrics.json"
 
+    print(f"数据集:{dataset_name}")
     for iou_threshold in [0.5,0.6,0.7,0.8,0.9]:
-        main()
+        main(per_image=args.per_image)

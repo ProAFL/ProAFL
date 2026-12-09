@@ -161,10 +161,10 @@ def main():
         annotations_path, predictions_path, low_conf_threshold=low_conf_threshold,
         high_conf_threshold=high_conf_threshold, sim_alpha=sim_alpha, sim_sigma=sim_sigma,
     )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(rank, output_path)
-    print(f"预测文件：{predictions_path}")
-    print(f"已保存 {len(rank)} 个排名条目：{output_path}")
+    # output_path.parent.mkdir(parents=True, exist_ok=True)
+    # joblib.dump(rank, output_path)
+    # print(f"预测文件：{predictions_path}")
+    # print(f"已保存 {len(rank)} 个排名条目：{output_path}")
 
 
 

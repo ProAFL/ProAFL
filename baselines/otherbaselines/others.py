@@ -166,13 +166,13 @@ def main():
         annotations_path, predictions_path, baseline_name, mix_images=enable_image_mixing,
         image_percentile_scale=image_percentile_scale,
     )
-    output_path = output_root / (
-        f"{baseline_name}/{dataset_name}/{model_name}/"
-        f"{fault_ratio}/repeat_{repeat_id}/rank.joblib"
-    )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(rank, output_path)
-    print(f"{baseline_name}：已保存 {len(rank)} 个排名条目：{output_path}")
+    # output_path = output_root / (
+    #     f"{baseline_name}/{dataset_name}/{model_name}/"
+    #     f"{fault_ratio}/repeat_{repeat_id}/rank.joblib"
+    # )
+    # output_path.parent.mkdir(parents=True, exist_ok=True)
+    # joblib.dump(rank, output_path)
+    # print(f"{baseline_name}：已保存 {len(rank)} 个排名条目：{output_path}")
 
 def get_cost_time(cost_timetamp)->str:
     hours = int(cost_timetamp // 3600)                   

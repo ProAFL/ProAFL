@@ -585,8 +585,8 @@ if __name__ == '__main__':
     resume_end_epoch = 75
 
     
-    dataset_name_list = ["voc","kitti","visdrone"]
-    label_flag_list = ["datactive","objectlab","deepgini","entropy","margin","loss"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    dataset_name_list = ["voc"] # ["voc","kitti","visdrone"]
+    label_flag_list = ["loss"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     repeat_ids = list(range(2,11))
 
     for dataset_name in dataset_name_list:

@@ -62,9 +62,8 @@ def get_rank_by_method(method_name,model_name=None,cut_off=None):
     return rank
     
 
-def look_overlap_unique(tp_data:dict):
+def look_overlap_unique_withcombine(tp_data:dict):
     ours_tp = tp_data["ours_tp"]
-    baselines_tp = tp_data["baselines_tp"]
     baseline_combined_tp = tp_data["baseline_combined_tp"]
 
     ours_unique = ours_tp - baseline_combined_tp
@@ -72,6 +71,16 @@ def look_overlap_unique(tp_data:dict):
     baselines_combined_unique = baseline_combined_tp - ours_tp
 
     return ours_unique,overlap,baselines_combined_unique
+
+def look_overlap_unique_withbaseline(tp_data:dict,baseline_name):
+    ours_tp = tp_data["ours_tp"]
+    baseline_tp = tp_data["baselines_tp"][baseline_name]
+
+    ours_unique = ours_tp - baseline_tp
+    overlap = ours_tp & baseline_tp
+    baseline_unique = baseline_tp - ours_tp
+
+    return ours_unique,overlap,baseline_unique
 
 def main():
     cut_off = 0.4
@@ -110,16 +119,50 @@ def main():
         "baseline_combined_tp": baseline_combined_tp
     }
 
-    ours_unique,overlap,baselines_combined_unique = look_overlap_unique(tp_data)
-    ours_unique_percenct = len(ours_unique) / len(fault_items) * 100
-    overlap_percenct = len(overlap) / len(fault_items) * 100
-    baselines_combined_unique_percenct = len(baselines_combined_unique) / len(fault_items) * 100
-    all_method_combine_percent = len(all_method_tp) /len(fault_items)  * 100
+    def print_detail(ours_unique,overlap,baseline_unique,fault_items):
+        ours_unique_percenct = len(ours_unique) / len(fault_items) * 100
+        overlap_percenct = len(overlap) / len(fault_items) * 100
+        baseline_unique_percenct = len(baseline_unique) / len(fault_items) * 100
+        print(f"ours unique:{len(ours_unique)}({ours_unique_percenct:.2f}%)")
+        print(f"overlap:{len(overlap)}({overlap_percenct:.2f}%)")
+        print(f"baseline unique:{len(baseline_unique)}({baseline_unique_percenct:.2f}%)")
+        # all_method_combine_percent = len(all_method_tp) /len(fault_items)  * 100
+        # print(f"all method combine:{len(all_method_tp)}({all_method_combine_percent:.2f}%)")
+
     print(f"数据集:{dataset_name}")
-    print(f"ours unique:{len(ours_unique)}({ours_unique_percenct:.2f}%)")
-    print(f"overlap:{len(overlap)}({overlap_percenct:.2f}%)")
-    print(f"baselines combined unique:{len(baselines_combined_unique)}({baselines_combined_unique_percenct:.2f}%)")
-    print(f"all method combine:{len(all_method_tp)}({all_method_combine_percent:.2f}%)")
+    print("ours vs datactive")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"datactive")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs objectlab")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"objectlab")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs deepgini")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"deepgini")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs entropy")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"entropy")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs margin")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"margin")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs loss")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withbaseline(tp_data,"loss")
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    print("ours vs combined baseline")
+    ours_unique,overlap,baseline_unique = look_overlap_unique_withcombine(tp_data)
+    print_detail(ours_unique,overlap,baseline_unique,fault_items)
+
+    
+    
+
+
+
     
 
 if __name__ == "__main__":
