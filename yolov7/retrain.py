@@ -579,14 +579,14 @@ if __name__ == '__main__':
     exp_data_root = "/data/mml/data_debugging_data/ProAFL_data"
     is_save_each_epoch = False # 是否每个epoch的checkpoint都保存
     inject_ratio = 0.1 # 0.01,0.05,0.1,0.15
-    batch_size = 128 # 128
-    workers = 16 # 16
+    batch_size = 64 # 128
+    workers = 8 # 16
     gpu_id = 0
     resume_end_epoch = 75
 
     
-    dataset_name_list = ["voc"] # ["voc","kitti","visdrone"]
-    label_flag_list = ["loss"] # ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
+    dataset_name_list = ["kitti","visdrone"] # ["voc","kitti","visdrone"]
+    label_flag_list = ["ours","datactive","objectlab","deepgini","entropy","margin","loss"]
     repeat_ids = list(range(2,11))
 
     for dataset_name in dataset_name_list:
