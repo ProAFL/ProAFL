@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import json
+from itertools import pairwise
 from pathlib import Path
 from utils.common import read_yaml
 
@@ -60,24 +61,34 @@ def vis_diversity(rank_items,fault_group):
                 cumulative[index][-1] + (1 / total_faults if item in group else 0)
             )
 
+    # Keep both ends of every changing segment. The points between them
+    # can be joined directly whenever all four series stay flat.
+    kept = {0, len(rank_items)}
+    for index, (before, after) in enumerate(pairwise(zip(*cumulative))):
+        if before != after:
+            kept.update((index, index + 1))
+    indices = sorted(kept)
+    x = [x[index] for index in indices]
+    cumulative = [[series[index] for index in indices] for series in cumulative]
+
     plt.rcParams["font.family"] = "Times New Roman"
     plt.rcParams["pdf.fonttype"] = 42
     # Match the reference PDF page size (250.109 × 181.825 pt).
     fig, ax = plt.subplots(figsize=(250.109 / 72, 181.825 / 72))
     ax.stackplot(x, *cumulative, labels=labels, colors=colors, linewidth=0.35,
-                 edgecolor="white")
+                 edgecolor="white", rasterized=True)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.set_xlabel("Ratio of inspected instances", fontsize=9, labelpad=2)
     ax.set_ylabel("Ratio of detected faults", fontsize=9, labelpad=2)
     ax.tick_params(axis="both", which="both", direction="in", top=True, right=True,
                    labelsize=8, pad=2)
-    ax.grid(True, which="major", linestyle=":", linewidth=0.45, alpha=0.55)
+    # ax.grid(True, which="major", linestyle=":", linewidth=0.45, alpha=0.55)
     ax.set_axisbelow(False)
     ax.legend(loc="upper left", fontsize=7, framealpha=1, borderpad=0.25,
               labelspacing=0.15, handlelength=1.2, handletextpad=0.4)
     fig.subplots_adjust(left=0.14, right=0.99, bottom=0.15, top=0.99)
-    fig.savefig(out_file_path, format="pdf", bbox_inches="tight", pad_inches=0.015)
+    fig.savefig(out_file_path, format="pdf", dpi=800, bbox_inches="tight", pad_inches=0.015)
     plt.close(fig)
 
 def main():
@@ -114,6 +125,6 @@ if __name__ == "__main__":
     repeat_id = 1
     rank_json_path = root_dir/"dual_branch"/"process_features"/dataset_name/model_name/f"{fault_ratio}_repeat"/f"repeat_{repeat_id}"/"merged_rank.json"
     annotation_withmiss_json_path = root_dir/f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
-    out_file_path = f"{dataset_name}_diversity.pdf"
+    out_file_path = f"discussion/diversity_imgs/{dataset_name}_diversity_compact.pdf"
 
     main()

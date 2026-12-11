@@ -1,6 +1,7 @@
-"""Plot per-epoch confidence and IoU for annotation FP and ground clean.
+"""Plot per-epoch confidence and IoU for annotation errors and their reference group.
 
-Run from the repository root: python -m discussion.hardsample.plot_anno_fp_trajectories
+Run from the repository root:
+    python -m discussion.hardsample.plot_anno_fp_trajectories --comparison {fp,fn,fn-vs-clean}
 """
 
 import argparse
@@ -21,10 +22,12 @@ METRICS = (
     ("conf_list", "Annotated-class confidence", "conf_threshold_strictly_greater_than"),
     ("iou_list", "Matched-box IoU", "iou_threshold_strictly_greater_than"),
 )
-GROUPS = (
-    ("FP", "#176482", "-"),
-    ("Ground clean", "#a84c20", "--"),
-)
+COMPARISONS = {
+    "fp": ("FP", "Ground clean", False, False),
+    "fn": ("FN", "Ground fault", True, True),
+    "fn-vs-clean": ("FN", "Ground clean", True, False),
+}
+GROUP_STYLES = (("#176482", "-"), ("#a84c20", "--"))
 
 
 def summarize(metrics, groups, epochs):
@@ -55,7 +58,7 @@ def draw(summary, sizes, settings, cutoff_rate, output):
             ax.text(.98, threshold, f"Threshold {threshold:g}", transform=ax.get_yaxis_transform(),
                     fontsize=7, ha="right", va="bottom", color=".33",
                     bbox={"facecolor": "#eeeeee", "edgecolor": "none", "pad": 1})
-            for group, color, style in GROUPS:
+            for group, (color, style) in zip(sizes, GROUP_STYLES):
                 q1, median, q3 = summary[group, field]
                 ax.fill_between(x, q1, q3, color=color, alpha=.17, linewidth=0, zorder=2)
                 (line,) = ax.plot(x, median, color=color, ls=style, lw=1.75, zorder=3,
@@ -70,7 +73,9 @@ def draw(summary, sizes, settings, cutoff_rate, output):
             ax.spines[["top", "right"]].set_visible(False)
         axes[0].set_ylabel("Feature value")
         legend.append(Patch(facecolor="#eeeeee", label=f"Last {late} epochs"))
-        fig.suptitle(f"Annotation FP vs ground clean at the top-{cutoff_rate:.0%} cutoff", fontsize=12)
+        error, reference = sizes
+        fig.suptitle(f"Annotation {error} vs {reference.lower()} at the top-{cutoff_rate:.0%} cutoff",
+                     fontsize=12)
         fig.legend(handles=legend, loc="outside lower center", frameon=False, ncols=3)
         output.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(output)
@@ -85,11 +90,15 @@ def main():
     parser.add_argument("--fault-ratio", default="0.1")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--cutoff", type=float, default=.4)
-    parser.add_argument("--output", type=Path, default=Path(__file__).with_name("output")
-                        / "anno/anno_fp_vs_ground_clean_trajectories.pdf")
+    parser.add_argument("--comparison", choices=COMPARISONS, default="fp")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if not 0 < args.cutoff < 1:
         parser.error("--cutoff must be in (0, 1)")
+    error, reference, error_is_fault, reference_is_fault = COMPARISONS[args.comparison]
+    reference_slug = reference.lower().replace(" ", "_")
+    output = args.output or (Path(__file__).with_name("output") / "anno"
+                             / f"anno_{error.lower()}_vs_{reference_slug}_trajectories.pdf")
     root = args.data_root or Path(read_yaml(ROOT / "config.yaml")["exp_data_dir"])
     experiment = Path(args.dataset) / args.model / f"{args.fault_ratio}_repeat" / f"repeat_{args.repeat}"
     feature_dir = root / "dual_branch/process_features" / experiment
@@ -100,22 +109,25 @@ def main():
     ranked = read_json(feature_dir / "merged_rank.json")["all_ranking"]
     settings = read_json(feature_dir / "topsis_ranking.json")
     cutoff = int(args.cutoff * len(ranked))
-    groups = {group: [] for group, _, _ in GROUPS}
+    groups = {error: [], reference: []}
     for rank, row in enumerate(ranked, start=1):
         item = key(row)
-        if item[0] == "anno" and not truth[item]:
-            groups["Ground clean"].append(item[1])
-            if rank <= cutoff:
-                groups["FP"].append(item[1])
+        if item[0] != "anno":
+            continue
+        fault = truth[item]
+        if fault == reference_is_fault:
+            groups[reference].append(item[1])
+        if fault == error_is_fault and (rank <= cutoff) != fault:
+            groups[error].append(item[1])
     metrics = read_json(metric_dir / "process_metrics.json")
     summary = summarize(metrics, groups, settings["epochs"])
     sizes = {group: len(ids) for group, ids in groups.items()}
-    draw(summary, sizes, settings, args.cutoff, args.output)
+    draw(summary, sizes, settings, args.cutoff, output)
     print(f"Top {cutoff:,}/{len(ranked):,} | {sizes} | {settings['epochs']} epochs")
     for field, title, _ in METRICS:
-        fp, clean = (summary[group, field][1, -1] for group, _, _ in GROUPS)
-        print(f"Final epoch {title}: FP {fp:.3f}, ground clean {clean:.3f}")
-    print(args.output)
+        error_value, reference_value = (summary[group, field][1, -1] for group in groups)
+        print(f"Final epoch {title}: {error} {error_value:.3f}, {reference.lower()} {reference_value:.3f}")
+    print(output)
 
 
 if __name__ == "__main__":
