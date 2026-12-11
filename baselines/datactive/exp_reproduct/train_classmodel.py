@@ -195,7 +195,7 @@ if __name__ == "__main__":
     print(f"PID: {pid}")
     config = read_yaml("config.yaml")
     exp_data_root = config["exp_data_dir"]
-    inject_ratio = 0.01
+    inject_ratio = 0.05
     gpu_id = 4
     device = torch.device(f"cuda:{gpu_id}")
     epoches = 10
