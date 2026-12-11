@@ -5,6 +5,16 @@ from pathlib import Path
 from utils.common import read_yaml,read_json
 
 
+anno_feature_name_list = [
+    "late_conf_deficit", "all_conf_deficit", "first_conf_reach", "persistent_class_margin",
+    "late_iou_deficit", "all_iou_deficit", "first_iou_reach", "persistent_iou_deficit",
+]
+img_feature_name_list = [
+    "all_presence_rate", "late_presence_rate", "all_confidence_evidence",
+    "late_confidence_evidence", "longest_consecutive_presence_rate", "position_stability",
+]
+
+
 def get_missfault_imgname_set(anno_json)->set[str]:
     # 带有.后缀名
     images = anno_json["images"]
@@ -332,17 +342,11 @@ def main():
             clean_img_feature_data[imgname] = img_feature_json["images"][str(imgname)]
 
 
-    anno_feature_name_list = ["late_conf_deficit", "all_conf_deficit", "first_conf_reach","persistent_class_margin",
-    "late_iou_deficit", "all_iou_deficit", "first_iou_reach","persistent_iou_deficit"]
-
     draw_box_for_anno(anno_feature_name_list,fp_anno_feature_data,clean_anno_feature_data)
     analyze_fp_feature_effect_foranno(
         anno_feature_name_list, fp_anno_feature_data, tp_anno_feature_data, clean_anno_feature_data,
         anno_feature_json,
     )
-    img_feature_name_list = ["all_presence_rate", "late_presence_rate", "all_confidence_evidence",
-    "late_confidence_evidence", "longest_consecutive_presence_rate", "position_stability"]
-    
     analyze_fp_feature_effect_forimg(img_feature_name_list, fp_img_feature_data, tp_img_feature_data, clean_img_feature_data,
         img_feature_json)
 

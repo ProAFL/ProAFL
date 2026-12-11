@@ -1,0 +1,27 @@
+item_type,item_id,group,segment,scenario,old_rank,new_rank,crossed_cutoff
+image,2010_003370.jpg,img FP,mixed,Drop longest_consecutive_presence_rate,7729,7975,True
+image,2010_003370.jpg,img FP,mixed,Drop position_stability,7729,7844,True
+image,2010_003370.jpg,img FP,mixed,Drop late_presence_rate,7729,7457,False
+image,2010_003370.jpg,img FP,mixed,Local: longest_consecutive_presence_rate,7729,7996,True
+image,2010_003370.jpg,img FP,mixed,Local: position_stability,7729,7776,True
+image,2011_002350.jpg,img FP,mixed,Drop late_presence_rate,7442,7171,False
+image,2011_002350.jpg,img FP,mixed,Drop position_stability,7442,7683,False
+image,2011_002350.jpg,img FP,mixed,Drop all_confidence_evidence,7442,7677,False
+image,2011_002350.jpg,img FP,mixed,Local: all_confidence_evidence,7442,7750,True
+image,2011_002350.jpg,img FP,mixed,Local: position_stability,7442,7536,False
+image,2011_002956.jpg,miss FN,mixed,Drop all_presence_rate,7750,7568,True
+image,2011_002956.jpg,miss FN,mixed,Drop all_confidence_evidence,7750,7625,True
+image,2011_002956.jpg,miss FN,mixed,Drop position_stability,7750,7651,True
+image,2011_002956.jpg,miss FN,mixed,Local: all_presence_rate,7750,7615,True
+image,2011_002956.jpg,miss FN,mixed,Local: all_confidence_evidence,7750,7578,True
+image,2010_003002.jpg,miss FN,mixed,Drop longest_consecutive_presence_rate,8011,8440,False
+image,2010_003002.jpg,miss FN,mixed,Drop late_presence_rate,8011,7745,False
+image,2010_003002.jpg,miss FN,mixed,Drop late_confidence_evidence,8011,7892,False
+image,2010_003002.jpg,miss FN,mixed,Local: late_presence_rate,8011,7865,False
+image,2010_003002.jpg,miss FN,mixed,Local: late_confidence_evidence,8011,7964,False
+image,2008_000437.jpg,miss FN,no_candidate,Drop all_presence_rate,16820,16820,False
+image,2009_003077.jpg,miss FN,mixed,Drop late_presence_rate,7787,7484,True
+image,2009_003077.jpg,miss FN,mixed,Drop position_stability,7787,7588,True
+image,2009_003077.jpg,miss FN,mixed,Drop late_confidence_evidence,7787,7630,True
+image,2009_003077.jpg,miss FN,mixed,Local: late_presence_rate,7787,7547,True
+image,2009_003077.jpg,miss FN,mixed,Local: position_stability,7787,7787,False

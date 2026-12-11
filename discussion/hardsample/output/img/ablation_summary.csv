@@ -1,0 +1,13 @@
+scenario,target,removed_feature,group,original_errors,corrected,new_errors,errors_after,net_change,correction_rate
+Drop all_presence_rate,image,all_presence_rate,img FP,573,29,27,571,-2,0.0506108202443281
+Drop all_presence_rate,image,all_presence_rate,miss FN,330,8,6,328,-2,0.024242424242424242
+Drop late_presence_rate,image,late_presence_rate,img FP,573,20,24,577,4,0.034904013961605584
+Drop late_presence_rate,image,late_presence_rate,miss FN,330,4,8,334,4,0.012121212121212121
+Drop all_confidence_evidence,image,all_confidence_evidence,img FP,573,15,18,576,3,0.02617801047120419
+Drop all_confidence_evidence,image,all_confidence_evidence,miss FN,330,5,8,333,3,0.015151515151515152
+Drop late_confidence_evidence,image,late_confidence_evidence,img FP,573,7,9,575,2,0.012216404886561954
+Drop late_confidence_evidence,image,late_confidence_evidence,miss FN,330,2,4,332,2,0.006060606060606061
+Drop longest_consecutive_presence_rate,image,longest_consecutive_presence_rate,img FP,573,12,13,574,1,0.020942408376963352
+Drop longest_consecutive_presence_rate,image,longest_consecutive_presence_rate,miss FN,330,3,4,331,1,0.00909090909090909
+Drop position_stability,image,position_stability,img FP,573,17,11,567,-6,0.029668411867364748
+Drop position_stability,image,position_stability,miss FN,330,9,3,324,-6,0.02727272727272727

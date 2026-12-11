@@ -1,0 +1,2 @@
+dataset,model,fault_ratio,repeat,cutoff,global_n,global_k,item_type,level_n,level_selected,cutoff_splits_merge_tie,image_percentile_scale,geometry_weight
+voc,yolov7,0.1,1,0.4,19326,7730,anno,13609,6296,False,1.0,1.0

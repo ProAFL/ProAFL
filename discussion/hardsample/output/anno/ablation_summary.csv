@@ -1,0 +1,17 @@
+scenario,target,removed_feature,group,original_errors,corrected,new_errors,errors_after,net_change,correction_rate
+Drop late_conf_deficit,class,late_conf_deficit,anno FP,2222,230,228,2220,-2,0.1035103510351035
+Drop late_conf_deficit,class,late_conf_deficit,anno FN,6,4,2,4,-2,0.6666666666666666
+Drop all_conf_deficit,class,all_conf_deficit,anno FP,2222,71,75,2226,4,0.03195319531953195
+Drop all_conf_deficit,class,all_conf_deficit,anno FN,6,0,4,10,4,0.0
+Drop first_conf_reach,class,first_conf_reach,anno FP,2222,27,45,2240,18,0.012151215121512151
+Drop first_conf_reach,class,first_conf_reach,anno FN,6,0,18,24,18,0.0
+Drop persistent_class_margin,class,persistent_class_margin,anno FP,2222,22,24,2224,2,0.009900990099009901
+Drop persistent_class_margin,class,persistent_class_margin,anno FN,6,0,2,8,2,0.0
+Drop late_iou_deficit,geometry,late_iou_deficit,anno FP,2222,134,135,2223,1,0.06030603060306031
+Drop late_iou_deficit,geometry,late_iou_deficit,anno FN,6,0,1,7,1,0.0
+Drop all_iou_deficit,geometry,all_iou_deficit,anno FP,2222,91,92,2223,1,0.04095409540954095
+Drop all_iou_deficit,geometry,all_iou_deficit,anno FN,6,0,1,7,1,0.0
+Drop first_iou_reach,geometry,first_iou_reach,anno FP,2222,54,55,2223,1,0.024302430243024302
+Drop first_iou_reach,geometry,first_iou_reach,anno FN,6,0,1,7,1,0.0
+Drop persistent_iou_deficit,geometry,persistent_iou_deficit,anno FP,2222,14,15,2223,1,0.0063006300630063005
+Drop persistent_iou_deficit,geometry,persistent_iou_deficit,anno FN,6,0,1,7,1,0.0

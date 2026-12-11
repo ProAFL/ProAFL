@@ -1,0 +1,22 @@
+item_type,item_id,group,segment,scenario,old_rank,new_rank,crossed_cutoff
+anno,12828,anno FP,mixed,Drop first_iou_reach,7730,8077,True
+anno,12828,anno FP,mixed,Drop all_iou_deficit,7730,7820,True
+anno,12828,anno FP,mixed,Drop late_conf_deficit,7730,7817,True
+anno,12828,anno FP,mixed,Local: first_iou_reach,7730,8104,True
+anno,12828,anno FP,mixed,Local: all_iou_deficit,7730,8026,True
+anno,10929,anno FP,mixed,Drop late_conf_deficit,7656,6653,False
+anno,10929,anno FP,mixed,Drop late_iou_deficit,7656,7029,False
+anno,10929,anno FP,mixed,Drop first_iou_reach,7656,7431,False
+anno,10929,anno FP,mixed,Local: all_conf_deficit,7656,7656,False
+anno,10929,anno FP,mixed,Local: persistent_iou_deficit,7656,7658,False
+anno,9428,anno FP,never_overlapped,Drop late_conf_deficit,11,11,False
+anno,3268,anno FN,mixed,Drop late_conf_deficit,8077,6943,True
+anno,3268,anno FN,mixed,Drop all_conf_deficit,8077,8520,False
+anno,3268,anno FN,mixed,Drop first_conf_reach,8077,8510,False
+anno,3268,anno FN,mixed,Local: late_conf_deficit,8077,8730,False
+anno,3268,anno FN,mixed,Local: first_iou_reach,8077,8077,False
+anno,4478,anno FN,mixed,Drop late_iou_deficit,8035,8298,False
+anno,4478,anno FN,mixed,Drop first_iou_reach,8035,7801,False
+anno,4478,anno FN,mixed,Drop late_conf_deficit,8035,8130,False
+anno,4478,anno FN,mixed,Local: all_iou_deficit,8035,7603,True
+anno,4478,anno FN,mixed,Local: first_iou_reach,8035,7919,False

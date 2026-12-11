@@ -1,0 +1,7 @@
+group,segment,FP,TN,TP,FN
+anno FP,mixed,2213,7307,0,0
+anno FP,never_overlapped,9,0,0,0
+anno FP,no_candidate,0,0,0,0
+anno FN,mixed,0,0,3839,6
+anno FN,never_overlapped,0,0,235,0
+anno FN,no_candidate,0,0,0,0

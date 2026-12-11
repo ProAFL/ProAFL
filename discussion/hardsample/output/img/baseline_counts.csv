@@ -1,0 +1,7 @@
+group,segment,FP,TN,TP,FN
+img FP,mixed,573,1517,0,0
+img FP,never_overlapped,0,0,0,0
+img FP,no_candidate,0,2436,0,0
+miss FN,mixed,0,0,861,215
+miss FN,never_overlapped,0,0,0,0
+miss FN,no_candidate,0,0,0,115
