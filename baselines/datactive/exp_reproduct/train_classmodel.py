@@ -196,11 +196,11 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     exp_data_root = config["exp_data_dir"]
     inject_ratio = 0.01
-    gpu_id = 2
+    gpu_id = 3
     device = torch.device(f"cuda:{gpu_id}")
     epoches = 10
     repeat_ids = list(range(1,2))
-    for dataset_name in ["kitti"]: # ["voc","kitti","visdrone"]:
+    for dataset_name in ["visdrone"]: # ["voc","kitti","visdrone"]:
         dataset_start_time = time.time()
         img_root_dir = os.path.join(exp_data_root,"datasets",f"{dataset_name}-coco","train")
         annotation_path = os.path.join(exp_data_root,"fault_inject",str(inject_ratio),dataset_name,
