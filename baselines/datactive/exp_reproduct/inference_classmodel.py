@@ -84,7 +84,7 @@ if __name__ == "__main__":
     inject_ratio = 0.01
     gpu_id = 2
     dataset_name_list = ["voc","kitti","visdrone"]
-    repeat_ids = list(range(2,11))
+    repeat_ids = list(range(1,2))
     for dataset_name in dataset_name_list:
         dataset_start_time = time.time()
         class_num = get_class_num_with_bg(dataset_name)

@@ -110,11 +110,6 @@ def main():
     fault_group = group_fault(anno_withmiss_json)
     vis_diversity(ranked_items, fault_group)
 
-
-
-    
-
-
 if __name__ == "__main__":
     config = read_yaml("config.yaml")
     root_dir = Path(config["exp_data_dir"])

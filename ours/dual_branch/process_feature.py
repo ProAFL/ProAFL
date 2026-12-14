@@ -345,8 +345,8 @@ if __name__ == "__main__":
     repeat_id = 1
     epochs = 50
     late_epochs = 10
-    conf_threshold = 0.1 if dataset_name == "visdrone" else 0.25
-    iou_threshold = 0.45
+    conf_threshold = 0.1 if dataset_name == "visdrone" else 0.25 # 首次到达使用
+    iou_threshold = 0.45 # 首次到达使用
     geometry_weight = 1.0
     feature_dimensions = 8
 
