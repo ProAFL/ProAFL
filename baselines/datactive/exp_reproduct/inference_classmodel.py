@@ -81,8 +81,8 @@ def get_class_num_with_bg(dataset_name):
 if __name__ == "__main__":
     config = read_yaml("config.yaml")
     exp_data_root = config["exp_data_dir"]
-    inject_ratio = 0.01
-    gpu_id = 2
+    inject_ratio = 0.05
+    gpu_id = 3
     dataset_name_list = ["voc","kitti","visdrone"]
     repeat_ids = list(range(1,2))
     for dataset_name in dataset_name_list:
