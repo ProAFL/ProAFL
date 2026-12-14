@@ -81,14 +81,15 @@ def get_class_num_with_bg(dataset_name):
 if __name__ == "__main__":
     config = read_yaml("config.yaml")
     exp_data_root = config["exp_data_dir"]
-    inject_ratio = 0.1
-    gpu_id = 7
-    for dataset_name in ["visdrone"]: # ["voc","kitti","visdrone"]:
+    inject_ratio = 0.01
+    gpu_id = 2
+    dataset_name_list = ["voc","kitti","visdrone"]
+    repeat_ids = list(range(2,11))
+    for dataset_name in dataset_name_list:
         dataset_start_time = time.time()
         class_num = get_class_num_with_bg(dataset_name)
         img_root = f"{exp_data_root}/datasets/{dataset_name}-coco/train"    
         annotation_path = annotation_path = f"{exp_data_root}/fault_inject/{str(inject_ratio)}/{dataset_name}/coco_format/annotations_no_miss.json"
-        repeat_ids = list(range(2,11))
         for repeat_id in repeat_ids:
             repeat_start_time = time.time()
             for mask_type in ["crop","other_objects"]:
