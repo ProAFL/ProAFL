@@ -1,4 +1,3 @@
-"""提取图片六特征并进行 TOPSIS 排序，图片分支不做双分支改动。"""
 
 import math
 from pathlib import Path

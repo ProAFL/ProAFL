@@ -126,9 +126,9 @@ if __name__ == "__main__":
             'missing_fault': 4,
     }
     exp_data_root = read_yaml("config.yaml")["exp_data_dir"]
-    inject_ratio = 0.1
+    inject_ratio = 0.15
     dataset_name_list = ["voc","kitti","visdrone"]
-    repeat_ids = list(range(2,11))
+    repeat_ids = list(range(1,2))
     for dataset_name in dataset_name_list:
         dataset_start_time = time.time()
         bg_clss_id = get_bg_class_id(dataset_name)

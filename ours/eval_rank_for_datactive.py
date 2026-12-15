@@ -66,9 +66,9 @@ if __name__ == "__main__":
     config = read_yaml("config.yaml")
     data_root = Path(config["exp_data_dir"])
     dataset_name_list = ["voc","kitti","visdrone"]
-    fault_ratio = 0.1
-    repeat_ids = list(range(1,11))
-    cutoff = 0.4
+    fault_ratio = 0.15
+    repeat_ids = list(range(1,2))
+    cutoff = fault_ratio * 4
     indicator_dic = {}
     for dataset_name in dataset_name_list:
         indicator_dic[dataset_name] = {}
@@ -80,7 +80,8 @@ if __name__ == "__main__":
             indicator = main()
             indicator_dic[dataset_name][repeat_id] = indicator
             print(f"{dataset_name}|{repeat_id}完成")
-    save_path = data_root / "indicator_res" / "datactive.json"
-    with open(save_path, "w", encoding="utf-8") as f:
-        json.dump(indicator_dic, f, separators=(",", ":"))
-    print(f"结果保存在:{save_path}")
+    print("")
+    # save_path = data_root / "indicator_res" / "datactive.json"
+    # with open(save_path, "w", encoding="utf-8") as f:
+    #     json.dump(indicator_dic, f, separators=(",", ":"))
+    # print(f"结果保存在:{save_path}")
