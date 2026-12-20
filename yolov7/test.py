@@ -298,7 +298,7 @@ def test(data,
                    
     pf = '%20s' + '%12i' * 2 + '%12.3g' * 4                
     print(pf % ('all', seen, nt.sum(), mp, mr, map50, map))
-
+    _myresult[dataset_name][method_name][repeat_id] = map50
                              
     if (verbose or (nc < 50 and not training)) and nc > 1 and len(stats):
         for i, c in enumerate(ap_class):
@@ -353,71 +353,97 @@ def test(data,
         maps[c] = ap[i]
     return (mp, mr, map50, map, *(loss.cpu() / len(dataloader)).tolist()), maps, t
 
+def read_yaml(yaml_path):
+    with open(yaml_path, "r", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    return config
+
+
+
 
 if __name__ == '__main__':
-    dataset_name = "visdrone" # voc|kitti|visdrone                          
-    gpu_id = 0
-    parser = argparse.ArgumentParser(prog='test.py')
-    parser.add_argument('--weights', nargs='+', type=str, default='loss_visdrone_best.pt', help='model.pt path(s)')
-    parser.add_argument('--data', type=str, default=f'data/{dataset_name}.yaml', help='*.data path')
-    parser.add_argument('--batch-size', type=int, default=32, help='size of each image batch')
-    parser.add_argument('--img-size', type=int, default=640, help='inference size (pixels)')
-    parser.add_argument('--conf-thres', type=float, default=0.001, help='object confidence threshold')
-    parser.add_argument('--iou-thres', type=float, default=0.65, help='IOU threshold for NMS')
-    parser.add_argument('--task', default='test', help='train, val, test, speed or study')
-    parser.add_argument('--device', default=f'{gpu_id}', help='cuda device, i.e. 0 or 0,1,2,3 or cpu')
-    parser.add_argument('--single-cls', action='store_true', help='treat as single-class dataset')
-    parser.add_argument('--augment', action='store_true', help='augmented inference')
-    parser.add_argument('--verbose', action='store_true', help='report mAP by class')
-    parser.add_argument('--save-txt', action='store_true', help='save results to *.txt')
-    parser.add_argument('--save-hybrid', action='store_true', help='save label+prediction hybrid results to *.txt')
-    parser.add_argument('--save-conf', action='store_true', help='save confidences in --save-txt labels')
-    parser.add_argument('--save-json', action='store_true', help='save a cocoapi-compatible JSON results file')
-    parser.add_argument('--project', default='runs/test', help='save to project/name')
-    parser.add_argument('--name', default='exp', help='save to project/name')
-    parser.add_argument('--exist-ok', action='store_true', help='existing project/name ok, do not increment')
-    parser.add_argument('--no-trace', action='store_true', help='don`t trace model')
-    parser.add_argument('--v5-metric', action='store_true', help='assume maximum recall as 1.0 in AP calculation')
-                           
-    opt = parser.parse_args()
-    opt.save_json |= opt.data.endswith('coco.yaml')
-                      
-    opt.data = check_file(opt.data)              
-    print(opt)
+    print("PID:",os.getpid())
+    config = read_yaml("config.yaml")
+    exp_data_root = config["exp_data_dir"]
+    
+    fault_ratio = 0.1
+    gpu_id = 1
+    _myresult = {}
+    dataset_name_list = ["voc","kitti","visdrone"]
+    method_name_list = ["ours", "datactive","objectlab", "deepgini","entropy","loss","margin"]
+    repeat_ids = list(range(1,11))
+    for dataset_name in dataset_name_list:
+        _myresult[dataset_name] = {}
+        for method_name in method_name_list:
+            _myresult[dataset_name][method_name] = {}
+            for repeat_id in repeat_ids:
+                pt_file = os.path.join(exp_data_root, "retrained_models", method_name, 
+                                dataset_name, "yolov7", str(fault_ratio), f"repeat_{repeat_id}", "weights", "best.pt")
+                parser = argparse.ArgumentParser(prog='test.py')
+                parser.add_argument('--weights', nargs='+', type=str, default=pt_file, help='model.pt path(s)')
+                parser.add_argument('--data', type=str, default=f'data/{dataset_name}.yaml', help='*.data path')
+                parser.add_argument('--batch-size', type=int, default=32, help='size of each image batch')
+                parser.add_argument('--img-size', type=int, default=640, help='inference size (pixels)')
+                parser.add_argument('--conf-thres', type=float, default=0.001, help='object confidence threshold')
+                parser.add_argument('--iou-thres', type=float, default=0.65, help='IOU threshold for NMS')
+                parser.add_argument('--task', default='test', help='train, val, test, speed or study')
+                parser.add_argument('--device', default=f'{gpu_id}', help='cuda device, i.e. 0 or 0,1,2,3 or cpu')
+                parser.add_argument('--single-cls', action='store_true', help='treat as single-class dataset')
+                parser.add_argument('--augment', action='store_true', help='augmented inference')
+                parser.add_argument('--verbose', action='store_true', help='report mAP by class')
+                parser.add_argument('--save-txt', action='store_true', help='save results to *.txt')
+                parser.add_argument('--save-hybrid', action='store_true', help='save label+prediction hybrid results to *.txt')
+                parser.add_argument('--save-conf', action='store_true', help='save confidences in --save-txt labels')
+                parser.add_argument('--save-json', action='store_true', help='save a cocoapi-compatible JSON results file')
+                parser.add_argument('--project', default='runs/test', help='save to project/name')
+                parser.add_argument('--name', default='exp', help='save to project/name')
+                parser.add_argument('--exist-ok', action='store_true', help='existing project/name ok, do not increment')
+                parser.add_argument('--no-trace', action='store_true', help='don`t trace model')
+                parser.add_argument('--v5-metric', action='store_true', help='assume maximum recall as 1.0 in AP calculation')
+                                    
+                opt = parser.parse_args()
+                opt.save_json |= opt.data.endswith('coco.yaml')
+                                
+                opt.data = check_file(opt.data)              
+                print(opt)
 
-    if opt.task in ('train', 'val', 'test'):                
-        test(opt.data,
-             opt.weights,
-             opt.batch_size,
-             opt.img_size,
-             opt.conf_thres,
-             opt.iou_thres,
-             opt.save_json,
-             opt.single_cls,
-             opt.augment,
-             opt.verbose,
-             save_txt=opt.save_txt | opt.save_hybrid,
-             save_hybrid=opt.save_hybrid,
-             save_conf=opt.save_conf,
-             trace=not opt.no_trace,
-             v5_metric=opt.v5_metric
-             )
+                if opt.task in ('train', 'val', 'test'):                
+                    test(opt.data,
+                        opt.weights,
+                        opt.batch_size,
+                        opt.img_size,
+                        opt.conf_thres,
+                        opt.iou_thres,
+                        opt.save_json,
+                        opt.single_cls,
+                        opt.augment,
+                        opt.verbose,
+                        save_txt=opt.save_txt | opt.save_hybrid,
+                        save_hybrid=opt.save_hybrid,
+                        save_conf=opt.save_conf,
+                        trace=not opt.no_trace,
+                        v5_metric=opt.v5_metric
+                        )
+                    print(f"{dataset_name}|{method_name}|{repeat_id}|完成")
 
-    elif opt.task == 'speed':                    
-        for w in opt.weights:
-            test(opt.data, w, opt.batch_size, opt.img_size, 0.25, 0.45, save_json=False, plots=False, v5_metric=opt.v5_metric)
+                elif opt.task == 'speed':                    
+                    for w in opt.weights:
+                        test(opt.data, w, opt.batch_size, opt.img_size, 0.25, 0.45, save_json=False, plots=False, v5_metric=opt.v5_metric)
 
-    elif opt.task == 'study':                                              
-                                                                                     
-        x = list(range(256, 1536 + 128, 128))                        
-        for w in opt.weights:
-            f = f'study_{Path(opt.data).stem}_{Path(w).stem}.txt'                       
-            y = []          
-            for i in x:            
-                print(f'\nRunning {f} point {i}...')
-                r, _, t = test(opt.data, w, opt.batch_size, i, opt.conf_thres, opt.iou_thres, opt.save_json,
-                               plots=False, v5_metric=opt.v5_metric)
-                y.append(r + t)                     
-            np.savetxt(f, y, fmt='%10.4g')        
-        os.system('zip -r study.zip study_*.txt')
-        plot_study_txt(x=x)        
+                elif opt.task == 'study':                                              
+                                                                                                
+                    x = list(range(256, 1536 + 128, 128))                        
+                    for w in opt.weights:
+                        f = f'study_{Path(opt.data).stem}_{Path(w).stem}.txt'                       
+                        y = []          
+                        for i in x:            
+                            print(f'\nRunning {f} point {i}...')
+                            r, _, t = test(opt.data, w, opt.batch_size, i, opt.conf_thres, opt.iou_thres, opt.save_json,
+                                        plots=False, v5_metric=opt.v5_metric)
+                            y.append(r + t)                     
+                        np.savetxt(f, y, fmt='%10.4g')        
+                    os.system('zip -r study.zip study_*.txt')
+                    plot_study_txt(x=x)        
+    with open("test_eval.json", "w", encoding="utf-8") as f:
+        json.dump(_myresult, f, ensure_ascii=False, indent=4)
+    print("全部结束，结果保存在:test_eval.json")
