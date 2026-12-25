@@ -94,7 +94,7 @@ def vis_venn(yolo_rank,rtdetr_rank,frcnn_rank,fault_items,cut_off=0.4):
     # Region label positions in axes coordinates.
     positions = {
         "100": (0.31, 0.67), "010": (0.69, 0.67), "001": (0.50, 0.27),
-        "110": (0.50, 0.70), "101": (0.40, 0.43), "011": (0.60, 0.43),
+        "110": (0.50, 0.70), "101": (0.35, 0.40), "011": (0.65, 0.40),
         "111": (0.50, 0.53),
     }
     for region, count in regions.items():
@@ -135,7 +135,6 @@ if __name__ == "__main__":
     dataset_name = "visdrone" # voc|kitti|visdrone
     fault_ratio = 0.1
     repeat_id = 1
-    
     annotation_withmiss_json_path = root_dir/f"fault_inject/{fault_ratio}/{dataset_name}/coco_format/annotations_with_miss.json"
     output_file_path = f"discussion/overlap_imgs/{dataset_name}_toponly.pdf"
     main()
